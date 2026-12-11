@@ -21,14 +21,32 @@ export const demoAnalysis: AnalysisProvider = {
   },
 }
 
-export function analyze(state: FarmState, input: AnalysisInput, now: number, scenario?: 'possible', provider: AnalysisProvider = demoAnalysis): FarmState {
-  if (!state.settings.demo) return state
-  return provider.diagnose(state, input, now, scenario).reduce((next, result) => {
+export function applyAnalysisResults(
+  state: FarmState,
+  results: AnalysisResult[],
+  now: number,
+  historySource: FarmState['records'][number]['source'] = 'Demo analysis',
+): FarmState {
+  const isAi = historySource === 'AI model'
+  return results.reduce((next, result) => {
     const key = `analysis-${result.kind}`
     const updated = record({ ...next, analyses: [result, ...next.analyses].slice(0, 150) }, {
-      at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: 'Demo analysis', description: result.explanation,
+      at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: historySource, description: result.explanation,
     })
     if (!result.attention) return result.score === null ? updated : resolveCondition(updated, key)
-    return addAlert(updated, { key, category: result.kind === 'disease' ? 'Disease' : 'Freshness', title: result.kind === 'disease' ? 'Possible plant disease' : 'Plant freshness needs attention', description: `Demo analysis. ${result.explanation}`, severity: 'warning', at: now, route: '/plant-health' })
+    return addAlert(updated, {
+      key,
+      category: result.kind === 'disease' ? 'Disease' : 'Freshness',
+      title: result.kind === 'disease' ? 'Possible plant disease' : 'Plant freshness needs attention',
+      description: `${isAi ? 'AI model' : 'Demo analysis'}. ${result.explanation}`,
+      severity: 'warning',
+      at: now,
+      route: '/plant-health',
+    })
   }, state)
+}
+
+export function analyze(state: FarmState, input: AnalysisInput, now: number, scenario?: 'possible', provider: AnalysisProvider = demoAnalysis): FarmState {
+  if (!state.settings.demo) return state
+  return applyAnalysisResults(state, provider.diagnose(state, input, now, scenario), now, 'Demo analysis')
 }

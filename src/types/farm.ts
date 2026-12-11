@@ -7,7 +7,7 @@ export type SensorStatus = 'normal' | 'warning' | 'critical' | 'unavailable' | '
 export type Severity = 'info' | 'warning' | 'critical'
 export type AlertCategory = 'Environment' | 'Freshness' | 'Disease' | 'Low reservoir' | 'Device connection' | 'Irrigation' | 'Fertilization' | 'System'
 export type RecordType = SensorId | 'freshness' | 'disease' | 'camera' | 'watering' | 'water' | 'fertilizer' | 'rain-skip' | 'device' | 'system'
-export type HistorySource = 'Demo sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'Manual control' | 'Automation' | 'System'
+export type HistorySource = 'Demo sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'AI model' | 'Manual control' | 'Automation' | 'System'
 export type WeatherCondition = 'Partly cloudy' | 'Light rain' | 'Thunderstorms' | 'Sunny' | 'Cloudy'
 export type Scenario = 'normal' | 'dry' | 'heat' | 'low' | 'rain' | 'disease' | 'controller-off' | 'camera-off'
 

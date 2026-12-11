@@ -4,29 +4,34 @@ import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPre
 import { TrendChart } from '../components/charts'
 import { Button, EmptyState, LoadingSkeleton, PageHeading, Panel, StatusBadge } from '../components/kit'
 import { useFarm } from '../hooks/useFarm'
-import { analyze } from '../services/analysis'
+import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
+import { checkDiseaseApiHealth, predictDiseaseWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText } from '../utils/format'
 
 function Result({ result }: { result?: AnalysisResult }) {
   if (!result) return <EmptyState title="Analysis pending" detail="Analyze a photo or use the latest saved camera snapshot." icon={Leaf} />
+  const isAi = result.source.startsWith('AI model')
   return <div className="analysis-result">
     <div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.label}</StatusBadge><small>{dateText(result.at)}</small></div>
-    <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% demo ${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
-    <small>Simulated result · {result.source}</small>
+    <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${isAi ? 'AI' : 'demo'} ${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
+    <small>{isAi ? result.source : `Simulated result · ${result.source}`}</small>
   </div>
 }
 
 function ResultHistory({ results }: { results: AnalysisResult[] }) {
   if (results.length === 0) return <p className="muted">No previous results.</p>
-  return <ul className="result-history">{results.slice(0, 8).map(result => <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}% demo`}</StatusBadge></li>)}</ul>
+  return <ul className="result-history">{results.slice(0, 8).map(result => {
+    const isAi = result.source.startsWith('AI model')
+    return <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}% ${isAi ? 'AI' : 'demo'}`}</StatusBadge></li>
+  })}</ul>
 }
 
-function ImageAnalysis() {
+function ImageAnalysis({ apiHealth, onApiStatus }: { apiHealth: DiseaseApiHealth; onApiStatus: (next: DiseaseApiHealth) => void }) {
   const { state, change, provider } = useFarm()
-  const [upload, setUpload] = useState<{ url: string; input: AnalysisInput } | null>(null)
+  const [upload, setUpload] = useState<{ file: File; url: string; input: AnalysisInput } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [validating, setValidating] = useState(false)
@@ -67,7 +72,7 @@ function ImageAnalysis() {
     try {
       await image.decode()
       if (revision !== uploadRevision.current) return
-      setUpload({ url, input: { source: file.name, width: image.naturalWidth, height: image.naturalHeight, bytes: file.size } })
+      setUpload({ file, url, input: { source: file.name, width: image.naturalWidth, height: image.naturalHeight, bytes: file.size } })
     } catch {
       if (revision === uploadRevision.current) setError('The selected file could not be opened as an image.')
     } finally {
@@ -78,7 +83,23 @@ function ImageAnalysis() {
       }
     }
   }
-  const start = (source: AnalysisInput) => {
+  const startUploaded = async () => {
+    if (!upload || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await predictDiseaseWithApi(upload.file, upload.input.source, Date.now())
+      onApiStatus({ ...apiHealth, ok: true })
+      change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI disease analysis complete.')
+    } catch {
+      onApiStatus({ ok: false })
+      change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used demo analysis fallback.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startSnapshot = (source: AnalysisInput) => {
     setBusy(true)
     timer.current = window.setTimeout(() => {
       change((farm, at) => analyze(farm, source, at, undefined, provider.analysis), 'Demo analysis complete.')
@@ -96,11 +117,11 @@ function ImageAnalysis() {
     {error && <p className="notice notice--error" role="alert">{error}</p>}
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed for the demo to return a score.</p>}
     <div className="button-row panel-footer">
-      <Button icon={ScanLine} variant="primary" disabled={busy || validating || !state.settings.demo || !upload} onClick={() => { if (upload) start(upload.input) }}>Analyze Image</Button>
-      <Button disabled={busy || !state.settings.demo || !state.snapshots.length} onClick={() => start(demoImageInput)}>Analyze latest snapshot</Button>
+      <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
+      <Button disabled={busy || !state.settings.demo || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
-    {busy ? <LoadingSkeleton label="Running simulated analysis…" /> : <Result result={disease[0]} />}
+    {busy ? <LoadingSkeleton label={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} /> : <Result result={disease[0]} />}
     <h3 className="subheading">Analysis history</h3><ResultHistory results={disease.slice(1)} />
   </>
 }
@@ -108,6 +129,12 @@ function ImageAnalysis() {
 export function PlantHealth() {
   const { state, provider, run, change } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [apiHealth, setApiHealth] = useState<DiseaseApiHealth>({ ok: false })
+  useEffect(() => {
+    const controller = new AbortController()
+    void checkDiseaseApiHealth(controller.signal).then(setApiHealth)
+    return () => controller.abort()
+  }, [])
   const online = cameraOnline(state)
   const snapshot = state.snapshots.find(item => item.id === selectedId) ?? state.snapshots[0]
   const freshness = state.analyses.filter(result => result.kind === 'freshness')
@@ -136,7 +163,13 @@ export function PlantHealth() {
         <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous results</h3><ResultHistory results={freshness.slice(1)} />
       </Panel>
-      <Panel title="Disease detection" subtitle="Simulated predictions · Image upload and analysis"><ImageAnalysis /></Panel>
+      <Panel
+        title="Disease detection"
+        subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Demo fallback · Start local FastAPI server for AI predictions'}
+        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'AI API online' : 'Demo fallback'}</StatusBadge>}
+      >
+        <ImageAnalysis apiHealth={apiHealth} onApiStatus={setApiHealth} />
+      </Panel>
     </div>
   </>
 }
