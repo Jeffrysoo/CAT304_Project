@@ -1,0 +1,227 @@
+"""
+Plant Disease AI Inference API (FastAPI) for HarvestGuard.
+
+Run from backend/:
+    uvicorn app:app --host 127.0.0.1 --port 8000
+"""
+
+from contextlib import asynccontextmanager
+import io
+import json
+import os
+from pathlib import Path
+import time
+
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+import numpy as np
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+APP_DIR = Path(__file__).resolve().parent
+DEFAULT_MODEL_DIR = APP_DIR / "model"
+
+MODEL_PATH = Path(
+    os.getenv("MODEL_PATH", DEFAULT_MODEL_DIR / "plant_disease_mobilenetv2.keras")
+)
+CLASS_NAMES_PATH = Path(
+    os.getenv("CLASS_NAMES_PATH", DEFAULT_MODEL_DIR / "class_names.json")
+)
+MODEL_CONFIG_PATH = Path(
+    os.getenv("MODEL_CONFIG_PATH", DEFAULT_MODEL_DIR / "model_config.json")
+)
+
+DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
+MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024)
+INPUT_SIZE = (224, 224)
+
+state: dict = {}
+
+
+def pretty_label(raw: str) -> dict:
+    """Parse 'Tomato___Early_blight' into structured crop/condition metadata."""
+    crop, _, condition = raw.partition("___")
+    clean = lambda s: " ".join(s.replace("_", " ").split())
+    condition_clean = clean(condition)
+    return {
+        "raw": raw,
+        "crop": clean(crop).rstrip(","),
+        "condition": condition_clean,
+        "healthy": condition_clean.lower() == "healthy",
+    }
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    import keras
+
+    if not MODEL_PATH.exists():
+        raise RuntimeError(f"Model file not found: {MODEL_PATH}")
+    if not CLASS_NAMES_PATH.exists():
+        raise RuntimeError(f"Class names file not found: {CLASS_NAMES_PATH}")
+
+    with open(CLASS_NAMES_PATH, encoding="utf-8") as f:
+        class_names = json.load(f)
+
+    model_config = {}
+    if MODEL_CONFIG_PATH.exists():
+        with open(MODEL_CONFIG_PATH, encoding="utf-8") as f:
+            model_config = json.load(f)
+
+    input_size = tuple(model_config.get("input_size", list(INPUT_SIZE)))
+    if len(input_size) != 2:
+        input_size = INPUT_SIZE
+
+    model = keras.saving.load_model(MODEL_PATH, compile=False)
+    n_out = model.output_shape[-1]
+    if n_out != len(class_names):
+        raise RuntimeError(
+            f"Model outputs {n_out} classes but class_names.json has {len(class_names)}."
+        )
+
+    state["model"] = model
+    state["labels"] = [pretty_label(n) for n in class_names]
+    state["config"] = model_config
+    state["input_size"] = input_size
+
+    # Warm-up inference so the first user upload is responsive.
+    model.predict(np.zeros((1, *input_size, 3), dtype="float32"), verbose=0)
+    yield
+    state.clear()
+
+
+app = FastAPI(title="HarvestGuard - Plant Disease Inference API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:4173",
+        "http://localhost:4173",
+    ],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+def load_image(
+    data: bytes, input_size: tuple[int, int], resize_method: str = "resize"
+) -> tuple[np.ndarray, tuple[int, int]]:
+    """Decode uploaded image bytes into raw 0-255 float32 tensor [1, H, W, 3]."""
+    try:
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img).convert("RGB")
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="File is not a valid image.")
+
+    orig_size = img.size  # (width, height)
+    if resize_method == "resize_with_pad":
+        # Match tf.image.resize_with_pad: preserve aspect ratio and pad with zeros.
+        resized = ImageOps.pad(img, input_size, method=Image.BILINEAR, color=(0, 0, 0))
+    else:
+        resized = img.resize(input_size, Image.BILINEAR)
+    # Model rescales [0, 255] -> [-1, 1] internally; keep raw 0-255 float32 pixels.
+    arr = np.asarray(resized, dtype="float32")[None, ...]
+    return arr, orig_size
+
+
+@app.get("/")
+def root():
+    return {
+        "service": "HarvestGuard Plant Disease Inference API",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
+@app.get("/health")
+def health():
+    loaded = "model" in state
+    return {
+        "status": "ok" if loaded else "loading",
+        "model_name": state.get("config", {}).get("model_name", "MobileNetV2"),
+        "input_size": list(state.get("input_size", INPUT_SIZE)),
+        "classes": len(state.get("labels", [])),
+        "confidence_threshold": DEFAULT_CONF_THRESHOLD,
+        "model_path": MODEL_PATH.name,
+    }
+
+
+@app.get("/classes")
+def classes():
+    """Return supported crops grouped with their conditions plus raw class names."""
+    labels = state.get("labels", [])
+    grouped: dict[str, list[dict]] = {}
+    for item in labels:
+        grouped.setdefault(item["crop"], []).append(
+            {
+                "condition": item["condition"],
+                "healthy": item["healthy"],
+                "raw": item["raw"],
+            }
+        )
+    crops = [
+        {"crop": crop, "conditions": grouped[crop]} for crop in sorted(grouped.keys())
+    ]
+    return {
+        "total_classes": len(labels),
+        "total_crops": len(crops),
+        "crops": crops,
+        "classes": [l["raw"] for l in labels],
+    }
+
+
+@app.post("/predict")
+def predict(
+    file: UploadFile = File(...),
+    threshold: float = Query(default=DEFAULT_CONF_THRESHOLD, ge=0.0, le=1.0),
+    top_k: int = Query(default=5, ge=1, le=38),
+):
+    if "model" not in state:
+        raise HTTPException(status_code=503, detail="Model is still loading.")
+
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image too large (max 15 MB).")
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty file.")
+
+    input_size = state["input_size"]
+    resize_method = state.get("config", {}).get("resize_method", "resize")
+    tensor, (orig_w, orig_h) = load_image(data, input_size, resize_method=resize_method)
+
+    t0 = time.perf_counter()
+    probs = state["model"].predict(tensor, verbose=0)[0]
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+
+    labels = state["labels"]
+    k = min(top_k, len(labels))
+    top_idx = np.argsort(probs)[::-1][:k]
+    top_predictions = [
+        {**labels[i], "confidence": round(float(probs[i]), 4)} for i in top_idx
+    ]
+
+    best = top_predictions[0]
+    accepted = best["confidence"] >= threshold
+
+    return {
+        "filename": file.filename,
+        "status": "ok" if accepted else "uncertain",
+        "prediction": best if accepted else None,
+        "top_candidate": best,
+        "top_k": top_predictions,
+        "confidence_threshold": threshold,
+        "inference_ms": elapsed_ms,
+        "image_info": {
+            "width": orig_w,
+            "height": orig_h,
+            "model_input": list(input_size),
+        },
+        "message": None
+        if accepted
+        else (
+            f"Top confidence ({best['confidence']*100:.1f}%) is below threshold "
+            f"({threshold*100:.0f}%). Try a clearer, well-lit photo of a single leaf, "
+            "or lower the threshold to inspect."
+        ),
+    }

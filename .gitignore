@@ -3,3 +3,6 @@ dist/
 *.local
 *.log
 .playwright/
+.venv/
+__pycache__/
+*.pyc
