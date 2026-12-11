@@ -6,6 +6,8 @@ import { getReading } from './sensors'
 
 export interface AnalysisProvider { diagnose(state: FarmState, input: AnalysisInput, now: number, scenario?: 'possible'): AnalysisResult[] }
 
+export const isAiAnalysis = (result: AnalysisResult) => result.origin === undefined ? result.source.startsWith('AI model · ') : result.origin === 'ai'
+
 export const demoAnalysis: AnalysisProvider = {
   diagnose(state, input, now, scenario) {
     const tooSmall = input.width < 224 || input.height < 224
@@ -29,8 +31,9 @@ export function applyAnalysisResults(
 ): FarmState {
   const isAi = historySource === 'AI model'
   return results.reduce((next, result) => {
-    const key = `analysis-${result.kind}`
-    const updated = record({ ...next, analyses: [result, ...next.analyses].slice(0, 150) }, {
+    const key = isAi && result.kind === 'freshness' ? 'analysis-freshness-ai' : `analysis-${result.kind}`
+    const analysis: AnalysisResult = { ...result, origin: isAi ? 'ai' : 'demo' }
+    const updated = record({ ...next, analyses: [analysis, ...next.analyses].slice(0, 150) }, {
       at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: historySource, description: result.explanation,
     })
     if (!result.attention) return result.score === null ? updated : resolveCondition(updated, key)

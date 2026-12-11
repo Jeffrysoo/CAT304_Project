@@ -17,7 +17,7 @@ const chartTypes = [...sensorIds, 'freshness', 'watering', 'water', 'fertilizer'
 type ChartType = typeof chartTypes[number]
 
 function resourcePoints(records: HistoryRecord[], type: ChartType, from: number, to: number): ChartPoint[] {
-  if (type === 'freshness') return records.filter(row => row.type === 'freshness' && typeof row.value === 'number').map(row => ({ at: row.at, value: Number(row.value) })).sort((a, b) => a.at - b.at)
+  if (type === 'freshness') return records.filter(row => row.type === 'freshness' && row.source === 'Demo analysis' && typeof row.value === 'number').map(row => ({ at: row.at, value: Number(row.value) })).sort((a, b) => a.at - b.at)
   const step = to - from > 2 * DAY ? DAY : HOUR
   const timezoneOffset = 8 * HOUR
   const bucketFor = (at: number) => Math.floor((at + timezoneOffset) / step) * step - timezoneOffset
@@ -66,15 +66,15 @@ export function History() {
     notify(`${numberText(records.length)} records exported.`)
   }
   return <>
-    <PageHeading title="Farm history" description="Review trends and export a record of simulated farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
+    <PageHeading title="Farm history" description="Review trends and export plant photo results and farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
     <Panel title="Historical analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
       <div className="filter-line form-grid">
-        <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
+        <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{type === 'freshness' ? 'Demo freshness score' : labels[type]}</option>)}</select></label>
         <label>From date<input type="date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={startDate} onChange={event => { setStartDate(event.target.value); setPage(0) }} /></label>
         <label>Through date<input type="date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={endDate} onChange={event => { setEndDate(event.target.value); setPage(0) }} /></label>
       </div>
       {!valid && <p className="notice notice--warning" role="alert">Choose a start date before the end date within the available 30-day history.</p>}
-      {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
+      {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={chartType === 'freshness' ? 'Demo freshness score' : labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
     </Panel>
     <Panel title="Historical records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
       {records.length ? <>

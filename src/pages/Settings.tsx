@@ -73,7 +73,7 @@ export function Settings() {
           <Toggle label="Activity notifications" detail="Show watering, fertilizer and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
           <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
         </Panel>
-        <Panel title="Freshness labels" subtitle="Provisional classes for future model configuration.">
+        <Panel title="Demo freshness labels">
           <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save labels</Button></form>
         </Panel>
       </div>

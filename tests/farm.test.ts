@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
-import { analyze } from '../src/services/analysis'
+import { analyze, applyAnalysisResults, isAiAnalysis } from '../src/services/analysis'
 import { demoCamera } from '../src/services/camera'
 import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -136,6 +136,26 @@ test('camera disconnection is respected, captures are periodic and demo analysis
   assert.equal(farm.pump, null)
   assert.equal(farm.dispenser, null)
   assert.equal(analyze(farm, { ...demoImageInput, width: 50 }, start + 46 * MINUTE + 2).analyses[0].label, 'Unable to Analyze')
+})
+
+test('an AI freshness result records confidence and keeps its alert independent of the demo', () => {
+  const result = {
+    id: 'freshness-scan', kind: 'freshness' as const, label: 'Wilting', score: 88.4, at: start,
+    source: 'AI model · plant.jpg', explanation: 'Check the plant for wilting.', attention: true,
+  }
+  let farm = applyAnalysisResults(createFarm(start), [result], start, 'AI model')
+  assert.ok(isAiAnalysis(farm.analyses[0]))
+  assert.equal(farm.records[0].source, 'AI model')
+  assert.equal(farm.records[0].value, 88.4)
+  const warning = farm.alerts.find(alert => alert.category === 'Freshness')
+  assert.ok(warning)
+  farm = analyze(farm, { ...demoImageInput, source: 'AI model · uploaded.jpg' }, start + 1000)
+  assert.equal(isAiAnalysis(farm.analyses[0]), false)
+  assert.equal(farm.alerts.find(alert => alert.id === warning.id)?.resolved, undefined)
+  farm = applyAnalysisResults(farm, [{ ...result, id: 'freshness-recheck', label: 'Fresh', attention: false }], start + 2000, 'AI model')
+  assert.ok(farm.alerts.find(alert => alert.id === warning.id)?.resolved)
+  assert.equal(farm.pump, null)
+  assert.equal(farm.dispenser, null)
 })
 
 test('CSV preserves quotes, row boundaries, values and spreadsheet-safe text', () => {

@@ -25,7 +25,7 @@ export function WaterLevelIndicator({ value }: { value: number | null }) {
 export function PlantHealthCard({ state }: { state: FarmState }) {
   const freshness = state.analyses.find(result => result.kind === 'freshness')
   const disease = state.analyses.find(result => result.kind === 'disease')
-  return <Panel title="Plant health summary" subtitle="Simulated image analysis" action={<ActionLink to="/plant-health">View results</ActionLink>}>
+  return <Panel title="Plant health summary" action={<ActionLink to="/plant-health">View results</ActionLink>}>
     <div className="health-list">
       {[{ label: 'Freshness', result: freshness }, { label: 'Disease detection', result: disease }].map(({ label, result }) =>
         <div key={label}><span className="soft-icon"><Leaf size={17} /></span><strong>{label}</strong><StatusBadge tone={result?.attention ? 'warning' : result?.score != null ? 'normal' : 'unavailable'}>{result?.label ?? 'No results'}</StatusBadge></div>

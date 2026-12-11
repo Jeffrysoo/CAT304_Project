@@ -17,7 +17,7 @@ export interface SensorReading { value: number | null; at: number | null; qualit
 export interface SensorSample { at: number; values: Partial<Record<SensorId, number>> }
 export interface Device { connection: Connection; lastSeen: number | null; label: string }
 export interface Snapshot { id: string; at: number; image: number }
-export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; explanation: string; attention: boolean }
+export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; origin?: 'ai' | 'demo'; explanation: string; attention: boolean }
 export interface AnalysisInput { source: string; width: number; height: number; bytes: number }
 export interface ForecastPeriod { at: number; condition: WeatherCondition; temperature: number; rainChance: number; rainfall: number }
 export interface Forecast extends ForecastPeriod { location: string; updatedAt: number; humidity: number; wind: number; hourly: ForecastPeriod[]; daily: ForecastPeriod[] }
