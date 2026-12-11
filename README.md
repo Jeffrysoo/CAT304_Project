@@ -37,7 +37,7 @@ Vite produces a static application in `dist/`. Serve that directory over HTTP. T
 - **History** provides sensor, freshness, and use charts, paginated records, date and measurement filters, and CSV export. Raw sensor values in the records table and CSV use their base units.
 - **Alerts, Devices, and Settings** cover warning acknowledgement, unread notifications, device connection simulation, farm preferences, intervals, and confirmed resets.
 
-The easiest way to demonstrate a warning is to choose **Dry soil** under **Demo controls** on Overview. After restoring normal conditions, apply **Rain expected** then **Dry soil** to see an automation hold. **Low water reservoir** and **ESP32 disconnected** exercise other safety rules. Apply **Possible plant disease** to generate a diagnostic alert.
+The easiest way to demonstrate a warning is to choose **Dry soil** under **Demo controls** on Overview. After restoring normal conditions, apply **Rain expected** then **Dry soil** to see an automation hold. **Low water reservoir** and **ESP32 disconnected** exercise other safety rules.
 
 Settings and recent demo history persist in local storage for the browser origin. Keep one demo tab active because each open tab runs its own simulator. Pausing Demo Mode stops simulated equipment. Periodic sampling, capture, and schedules run while the application is open. The timezone is Asia/Kuala_Lumpur, with Penang, Celsius, and metric display as defaults. Default crop metadata and thresholds are configurable demonstration values.
 
@@ -47,7 +47,7 @@ Settings and recent demo history persist in local storage for the browser origin
 | --- | --- | --- |
 | Soil, climate, light, pH, reservoir | Seeded history, timed updates, manual readings, per-device connectivity | Read and calibrate real sensors on the ESP32 |
 | Camera | Bundled botanical images, snapshot timestamps and gallery | ESP32-CAM snapshots, optional stream, image storage |
-| Freshness and disease | Demo scores for simulated conditions and trained model predictions for uploads when FastAPI is running | Run the models on captured ESP32-CAM images |
+| Freshness and disease | Trained model predictions for uploaded photos when FastAPI is running | Run the models on captured ESP32-CAM images |
 | Weather | Location-aware sample forecasts and configurable staleness | Weather API with real observations and forecasts |
 | Irrigation and fertilizer | Browser simulation with shared safety validation and estimated water and dosage | ESP32 firmware, verified actuator feedback, calibrated flow and dosage |
 | Notifications and records | Shared in-memory state persisted in local storage | Backend persistence, multi-user rules and notification delivery |

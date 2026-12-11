@@ -20,7 +20,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Run `npm run dev` from the repository root and open [HarvestGuard](http://127.0.0.1:5173). Under **Plant Health**, choose a JPEG, PNG or WebP in **Freshness monitoring** and select **Check freshness**. The **Disease detection** panel uses the same service and offers a demo fallback.
+Run `npm run dev` from the repository root and open [HarvestGuard](http://127.0.0.1:5173). Under **Plant Health**, choose a JPEG, PNG or WebP in **Freshness monitoring** and select **Check freshness**. The **Disease detection** panel uses the same service for disease predictions.
 
 ## Freshness API
 

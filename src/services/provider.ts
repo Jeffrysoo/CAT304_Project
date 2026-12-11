@@ -1,4 +1,3 @@
-import { demoAnalysis, type AnalysisProvider } from './analysis'
 import { demoCamera, type CameraProvider } from './camera'
 import { tickFarm } from './farm'
 import { startFertilizing, stopFertilizing } from './fertilization'
@@ -24,7 +23,6 @@ export const demoActuators: ActuatorProvider = {
 export interface FarmProvider {
   sensors: SensorProvider
   camera: CameraProvider
-  analysis: AnalysisProvider
   weather: WeatherProvider
   actuators: ActuatorProvider
   settings: SettingsRepository
@@ -32,6 +30,6 @@ export interface FarmProvider {
 }
 
 export const demoProvider: FarmProvider = {
-  sensors: demoSensors, camera: demoCamera, analysis: demoAnalysis,
+  sensors: demoSensors, camera: demoCamera,
   weather: demoWeather, actuators: demoActuators, settings: localSettings, advance: tickFarm,
 }

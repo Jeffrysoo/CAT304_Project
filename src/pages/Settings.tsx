@@ -40,16 +40,6 @@ export function Settings() {
     const cameraInterval = Number(data.get('camera'))
     change((farm, at) => changeSettings(farm, { ...farm.settings, readingInterval, cameraInterval }, at), 'Reading and camera intervals saved.')
   }
-  const saveLabels = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const labels = config.freshnessLabels.map((_, index) => String(form.get('label-' + index)).trim())
-    if (labels.some(label => !label) || new Set(labels.map(label => label.toLowerCase())).size < labels.length) {
-      notify('Enter four different freshness labels.', false)
-      return
-    }
-    change((farm, at) => changeSettings(farm, { ...farm.settings, freshnessLabels: labels as FarmSettings['freshnessLabels'] }, at), 'Demo freshness labels saved.')
-  }
   const togglePreference = (key: 'events' | 'warnings', checked: boolean) => change((farm, at) => changeSettings(farm, { ...farm.settings, notifications: { ...farm.settings.notifications, [key]: checked } }, at), 'Notification preference saved.')
   return <>
     <PageHeading title="Settings" description="Make HarvestGuard match your farm, crop and monitoring preferences." />
@@ -72,9 +62,6 @@ export function Settings() {
         <Panel title="Notifications" subtitle="Critical messages always appear as unread.">
           <Toggle label="Activity notifications" detail="Show watering, fertilizer and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
           <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
-        </Panel>
-        <Panel title="Demo freshness labels">
-          <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save labels</Button></form>
         </Panel>
       </div>
       <div className="grid-two section-block">

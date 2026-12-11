@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
-import { analyze, applyAnalysisResults, isAiAnalysis } from '../src/services/analysis'
+import { applyAnalysisResults, isAiAnalysis } from '../src/services/analysis'
 import { demoCamera } from '../src/services/camera'
-import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
+import { changeSettings, createFarm, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
@@ -123,36 +123,28 @@ test('scheduled fertilizer dispenses the configured estimate, records the run an
   assert.equal(tickFarm(farm, start + 6000).dispenser, null)
 })
 
-test('camera disconnection is respected, captures are periodic and demo analysis can only add diagnostics', () => {
+test('camera disconnection is respected and periodic captures do not generate analyses', () => {
   let farm = createFarm(start)
   const offline = updateDevice(farm, 'camera', 'offline', start)
   assert.equal(demoCamera.capture(offline, start).ok, false)
   assert.equal(tickFarm(offline, start + DAY).snapshots.length, offline.snapshots.length)
   farm = tickFarm(farm, start + 46 * MINUTE)
   assert.equal(farm.snapshots.length, 4)
-  farm = analyze(farm, demoImageInput, start + 46 * MINUTE + 1, 'possible')
-  assert.equal(farm.analyses.find(result => result.kind === 'disease')?.label, 'Possible Disease')
-  assert.ok(farm.alerts.some(alert => alert.category === 'Disease'))
-  assert.equal(farm.pump, null)
-  assert.equal(farm.dispenser, null)
-  assert.equal(analyze(farm, { ...demoImageInput, width: 50 }, start + 46 * MINUTE + 2).analyses[0].label, 'Unable to Analyze')
+  assert.deepEqual(farm.analyses, [])
 })
 
-test('an AI freshness result records confidence and keeps its alert independent of the demo', () => {
+test('an AI freshness result records confidence and a fresh result resolves its alert', () => {
   const result = {
     id: 'freshness-scan', kind: 'freshness' as const, label: 'Wilting', score: 88.4, at: start,
     source: 'AI model · plant.jpg', explanation: 'Check the plant for wilting.', attention: true,
   }
-  let farm = applyAnalysisResults(createFarm(start), [result], start, 'AI model')
+  let farm = applyAnalysisResults(createFarm(start), [result], start)
   assert.ok(isAiAnalysis(farm.analyses[0]))
   assert.equal(farm.records[0].source, 'AI model')
   assert.equal(farm.records[0].value, 88.4)
   const warning = farm.alerts.find(alert => alert.category === 'Freshness')
   assert.ok(warning)
-  farm = analyze(farm, { ...demoImageInput, source: 'AI model · uploaded.jpg' }, start + 1000)
-  assert.equal(isAiAnalysis(farm.analyses[0]), false)
-  assert.equal(farm.alerts.find(alert => alert.id === warning.id)?.resolved, undefined)
-  farm = applyAnalysisResults(farm, [{ ...result, id: 'freshness-recheck', label: 'Fresh', attention: false }], start + 2000, 'AI model')
+  farm = applyAnalysisResults(farm, [{ ...result, id: 'freshness-recheck', label: 'Fresh', attention: false }], start + 2000)
   assert.ok(farm.alerts.find(alert => alert.id === warning.id)?.resolved)
   assert.equal(farm.pump, null)
   assert.equal(farm.dispenser, null)

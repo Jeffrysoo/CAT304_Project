@@ -27,7 +27,7 @@ export const deviceIds = Object.keys(DEVICES) as DeviceId[]
 export const scenarios = [
   { id: 'normal', label: 'Normal growing conditions' }, { id: 'dry', label: 'Dry soil' },
   { id: 'heat', label: 'High temperature' }, { id: 'low', label: 'Low water reservoir' },
-  { id: 'rain', label: 'Rain expected' }, { id: 'disease', label: 'Possible plant disease' },
+  { id: 'rain', label: 'Rain expected' },
   { id: 'controller-off', label: 'ESP32 disconnected' }, { id: 'camera-off', label: 'Camera disconnected' },
 ] as const
 
@@ -47,6 +47,5 @@ export function defaultSettings(now: number): Settings {
     irrigation: { enabled: true, trigger: 30, target: 50, runtime: 20, cooldown: 2, cutoff: 20, weatherAware: true, fallback: 'hold' },
     fertilizer: { enabled: false, dosage: 12, schedules: [{ id: 'weekly', start: now + DAY, everyDays: 7 }] },
     notifications: { events: true, warnings: true }, units: 'metric', demo: true,
-    freshnessLabels: ['Fresh', 'Slightly Wilted', 'Wilted', 'Unable to Analyze'],
   }
 }

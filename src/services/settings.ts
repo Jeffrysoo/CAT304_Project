@@ -1,3 +1,4 @@
+import { isAiAnalysis } from './analysis'
 import type { FarmState } from '../types/farm'
 
 // Keep the original key so existing settings and history survive the rename.
@@ -10,7 +11,13 @@ export const localSettings: SettingsRepository = {
     try {
       const raw = localStorage.getItem(KEY)
       const state = raw ? JSON.parse(raw) as FarmState : null
-      return state?.version === 1 && state.settings && state.sensors && state.devices && Array.isArray(state.samples) ? state : null
+      if (state?.version !== 1 || !state.settings || !state.sensors || !state.devices || !Array.isArray(state.samples)) return null
+      return {
+        ...state,
+        analyses: state.analyses.filter(isAiAnalysis),
+        records: state.records.filter(record => record.source !== 'Demo analysis' && !(record.source === 'Simulator' && record.type === 'system' && record.value === 'disease')),
+        alerts: state.alerts.filter(alert => !alert.description.startsWith('Demo analysis. ') && alert.description !== 'The latest demo camera analysis shows healthy foliage.'),
+      }
     } catch {
       return null
     }
