@@ -23,6 +23,11 @@ export function Weather() {
         change((farm, at) => changeSettings(farm, { ...farm.settings, location }, at), 'Weather location updated.')
       }}>{LOCATIONS.map(location => <option key={location}>{location}</option>)}</select></label>
     } />
+    {state.settings.demo && (
+      <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
+        <div className="button-row">{([{ mode: 'normal', label: 'Normal forecast' }, { mode: 'rain', label: 'Rain expected' }, { mode: 'unavailable', label: 'Forecast unavailable' }, { mode: 'stale', label: 'Outdated forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
+      </Panel>
+    )}
     <section className="weather-hero">
       <div><p><MapPin size={17} />{state.settings.location}</p><h2>{forecast ? temperature(forecast.temperature, units) : '—'}</h2><strong>{forecast?.condition ?? 'Forecast unavailable'}</strong><span>{forecast ? `Updated ${dateText(forecast.updatedAt)} MYT` : 'No forecast data available'}</span></div>
       <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{badgeText}</StatusBadge>
@@ -45,10 +50,5 @@ export function Weather() {
       const DayIcon = weatherIcons[day.condition]
       return <li key={day.at}><strong>{index === 0 ? 'Today' : dateText(day.at, { weekday: 'long' })}</strong><span><DayIcon size={22} />{day.condition}</span><span>{day.rainChance}% rain</span><span>{rainfall(day.rainfall, units)}</span><strong>{temperature(day.temperature, units)}</strong></li>
     })}</ul> : <EmptyState title="No seven-day forecast" icon={Cloud} />}</Panel>
-    {state.settings.demo && (
-      <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="section-block demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
-        <div className="button-row">{([{ mode: 'normal', label: 'Normal forecast' }, { mode: 'rain', label: 'Rain expected' }, { mode: 'unavailable', label: 'Forecast unavailable' }, { mode: 'stale', label: 'Outdated forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
-      </Panel>
-    )}
   </>
 }
