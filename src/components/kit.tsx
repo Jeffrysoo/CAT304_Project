@@ -46,7 +46,7 @@ export function Toggle({ label, detail, checked, onChange, disabled }: { label: 
   return <label className="toggle-row"><span><strong>{label}</strong>{detail && <small>{detail}</small>}</span><input type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} disabled={disabled} /><span className="toggle-track" aria-hidden="true" /></label>
 }
 
-export function ConfirmationDialog({ title, description, confirmLabel, danger, onCancel, onConfirm }: { title: string; description: string; confirmLabel: string; danger?: boolean; onCancel(): void; onConfirm(): void }) {
+export function ConfirmationDialog({ title, description, confirmLabel, danger, onCancel, onConfirm, children }: { title: string; description: string; confirmLabel: string; danger?: boolean; onCancel(): void; onConfirm(): void; children?: ReactNode }) {
   const element = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const detailId = useId()
@@ -58,6 +58,7 @@ export function ConfirmationDialog({ title, description, confirmLabel, danger, o
   return <dialog ref={element} className="dialog" aria-labelledby={titleId} aria-describedby={detailId} onCancel={event => { event.preventDefault(); onCancel() }}>
     <span className="dialog-icon">{danger ? <AlertCircle aria-hidden="true" /> : <CircleHelp aria-hidden="true" />}</span>
     <h2 id={titleId}>{title}</h2><p id={detailId}>{description}</p>
+    {children}
     <div className="button-row"><Button onClick={onCancel} autoFocus>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></div>
   </dialog>
 }

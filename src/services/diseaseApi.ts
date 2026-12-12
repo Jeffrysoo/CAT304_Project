@@ -1,7 +1,7 @@
-import type { AnalysisResult } from '../types/farm'
+import type { AnalysisResult, FarmState, Snapshot } from '../types/farm'
 import { makeId } from '../utils/format'
 
-export const DISEASE_API_URL = (import.meta.env.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
+export const DISEASE_API_URL = (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
 
 interface ApiPrediction {
   raw: string
@@ -44,11 +44,16 @@ export async function checkDiseaseApiHealth(signal?: AbortSignal): Promise<Disea
   }
 }
 
-export async function predictDiseaseWithApi(file: Blob, filename: string, now: number): Promise<AnalysisResult> {
+export async function predictDiseaseWithApi(
+  file: Blob,
+  filename: string,
+  now: number,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
   const form = new FormData()
   form.append('file', file, filename)
 
-  const res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form })
+  const res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form, signal })
   if (!res.ok) {
     const detail = await res.json().catch(() => ({} as { detail?: string }))
     throw new Error(detail.detail ?? `AI API error (${res.status})`)
@@ -86,4 +91,31 @@ export async function predictDiseaseWithApi(file: Blob, filename: string, now: n
     attention: true,
     explanation: data.message ?? 'Low confidence prediction. Try a clearer, well-lit photo of a single leaf.',
   }
+}
+
+export function getSnapshotImageAsset(snapshot: Pick<Snapshot, 'image'>): { filename: string; url: string } {
+  const filename = snapshot.image === 1 ? 'botanical-hero.webp' : 'demo-camera.webp'
+  const base = typeof document !== 'undefined' ? document.baseURI : 'http://127.0.0.1/'
+  const mediaRoot = new URL((import.meta.env?.BASE_URL ?? '/') + 'media/', base)
+  return { filename, url: new URL(filename, mediaRoot).href }
+}
+
+export async function predictSnapshotWithApi(
+  snapshot: Pick<Snapshot, 'image'>,
+  now: number,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
+  const { filename, url } = getSnapshotImageAsset(snapshot)
+  const imageRes = await fetch(url, { signal })
+  if (!imageRes.ok) {
+    throw new Error(`Failed to load snapshot image (${imageRes.status})`)
+  }
+  const blob = await imageRes.blob()
+  return predictDiseaseWithApi(blob, filename, now, signal)
+}
+
+export function detectNewCapture(prevTopId: string | undefined, next: FarmState): Snapshot | null {
+  const top = next.snapshots[0]
+  if (!top || top.id === prevTopId || top.id.startsWith('seed-')) return null
+  return top
 }

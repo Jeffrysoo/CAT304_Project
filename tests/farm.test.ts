@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
-import { analyze } from '../src/services/analysis'
+import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { demoCamera } from '../src/services/camera'
+import { detectNewCapture, getSnapshotImageAsset, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
@@ -138,9 +139,83 @@ test('camera disconnection is respected, captures are periodic and demo analysis
   assert.equal(analyze(farm, { ...demoImageInput, width: 50 }, start + 46 * MINUTE + 2).analyses[0].label, 'Unable to Analyze')
 })
 
+test('createFarm populates disease history and restartFarm backfills legacy single-entry state', () => {
+  const fresh = createFarm(start)
+  const disease = fresh.analyses.filter(item => item.kind === 'disease')
+  assert.equal(disease.length, 7)
+  assert.equal(disease[0].label, 'Healthy')
+  assert.ok(disease.slice(1).some(item => item.attention))
+
+  const legacy: FarmState = {
+    ...fresh,
+    analyses: [
+      { id: 'user-capture', kind: 'disease', label: 'Tomato · Healthy', score: 97, at: start, source: 'AI model · demo-camera.webp', explanation: 'Healthy', attention: false },
+      ...fresh.analyses.filter(item => item.kind !== 'disease' || item.id === 'seed-disease'),
+    ],
+  }
+  const migrated = restartFarm(legacy, start + 1000)
+  assert.equal(migrated.analyses.filter(item => item.kind === 'disease').length, 8)
+  assert.equal(restartFarm(migrated, start + 2000).analyses.filter(item => item.kind === 'disease').length, 8)
+})
+
 test('CSV preserves quotes, row boundaries, values and spreadsheet-safe text', () => {
   const csv = makeCsv([{ id: '1', at: start, type: 'ph', value: 6.5, status: 'Recorded', source: 'Demo sensor', description: '=Some "text", here' }])
   assert.match(csv, /Date and time \(MYT\)/)
   assert.ok(csv.includes('"Soil pH","6.5"'))
   assert.ok(csv.includes(`"'=Some ""text"", here"`))
+})
+
+test('new manual and automated camera captures are detected while seeded snapshots are ignored', () => {
+  const initial = createFarm(start)
+  assert.equal(detectNewCapture(undefined, initial), null)
+  assert.equal(detectNewCapture(initial.snapshots[0]?.id, initial), null)
+
+  const manual = demoCamera.capture(initial, start + 1000, 'Manual control').state
+  const manualCapture = detectNewCapture(initial.snapshots[0]?.id, manual)
+  assert.ok(manualCapture)
+  assert.equal(manualCapture.id, manual.snapshots[0].id)
+  assert.equal(detectNewCapture(manualCapture.id, manual), null)
+
+  const automated = tickFarm(manual, start + 46 * MINUTE)
+  const autoCapture = detectNewCapture(manual.snapshots[0]?.id, automated)
+  assert.ok(autoCapture)
+  assert.equal(autoCapture.id, automated.snapshots[0].id)
+  assert.equal(getSnapshotImageAsset({ image: 0 }).filename, 'demo-camera.webp')
+  assert.equal(getSnapshotImageAsset({ image: 1 }).filename, 'botanical-hero.webp')
+})
+
+test('predictSnapshotWithApi sends captured snapshot image to disease model and stores result', async () => {
+  const originalFetch = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    calls.push(url)
+    if (url.endsWith('.webp')) {
+      return new Response(new Blob(['webp-bytes'], { type: 'image/webp' }), { status: 200 })
+    }
+    return new Response(JSON.stringify({
+      status: 'ok',
+      prediction: { raw: 'Tomato___Early_blight', crop: 'Tomato', condition: 'Early blight', healthy: false, confidence: 0.91 },
+      inference_ms: 42,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }) as typeof fetch
+
+  try {
+    const farm = demoCamera.capture(createFarm(start), start + 1000, 'Automation').state
+    const result = await predictSnapshotWithApi(farm.snapshots[0], start + 1500)
+    assert.equal(calls.length, 2)
+    assert.ok(calls[0].endsWith('/media/botanical-hero.webp'))
+    assert.ok(calls[1].endsWith('/predict'))
+    assert.equal(result.label, 'Tomato · Early blight')
+    assert.equal(result.score, 91)
+    assert.equal(result.attention, true)
+    assert.equal(result.source, 'AI model · botanical-hero.webp')
+
+    const updated = applyAnalysisResults(farm, [result], start + 1500, 'AI model')
+    assert.equal(updated.analyses.find(item => item.kind === 'disease')?.label, 'Tomato · Early blight')
+    assert.ok(updated.records.some(row => row.type === 'disease' && row.source === 'AI model'))
+    assert.ok(updated.alerts.some(alert => alert.category === 'Disease'))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

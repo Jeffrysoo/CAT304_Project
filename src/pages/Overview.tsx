@@ -39,7 +39,7 @@ export function Overview() {
   const skips = state.records.filter(row => row.type === 'rain-skip').length
   const warnings = state.alerts.filter(alert => alert.category === 'Disease' || alert.category === 'Freshness').length
   return <>
-    <PageHeading title="Farm overview" description="Here’s what’s happening on your farm today." action={<Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo controls</Button>} />
+    <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={<Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo controls</Button>} />
     {showDemo && <DemoPanel onClose={() => setShowDemo(false)} />}
     <section className="hero" style={{ '--hero-photo': `url("${HERO_IMAGE}")` } as CSSProperties}>
       <div className="hero-content">
@@ -52,20 +52,20 @@ export function Overview() {
       </div>
     </section>
     <section className="section-block" aria-labelledby="environment-heading">
-      <div className="section-heading"><div><h2 id="environment-heading">Growing conditions</h2><p>Simulated readings and configurable demo targets</p></div><ActionLink to="/environment">View environment</ActionLink></div>
+      <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Simulated readings and configurable demo targets</p></div><ActionLink to="/environment">View environment</ActionLink></div>
       <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
     </section>
     <div className="grid-wide section-block">
-      <Panel title="Environmental trends" subtitle="Explore changes in your growing conditions" className="overview-chart" action={<RangeSelect value={range} onChange={setRange} />}>
+      <Panel title="Environmental Trends" subtitle="Explore changes in your growing conditions" className="overview-chart" action={<RangeSelect value={range} onChange={setRange} />}>
         <label className="select-wrap chart-sensor-select"><span className="sr-only">Trend sensor</span><select value={sensor} onChange={event => setSensor(event.target.value as SensorId)}>{sensorIds.map(id => <option key={id} value={id}>{SENSORS[id].label}</option>)}</select><ChevronDown size={15} /></label>
         <SensorChart id={sensor} data={series} range={range} units={state.settings.units} height={205} />
       </Panel>
-      <Panel title="Plant camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Disconnected'}</StatusBadge>}>
+      <Panel title="Plant Camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Disconnected'}</StatusBadge>}>
         <CameraPreview snapshot={snapshot} online={cameraOnline(state)} compact />
         <div className="button-row panel-footer"><ActionLink to="/plant-health" icon={Camera}>Open camera</ActionLink></div>
       </Panel>
     </div>
-    <Panel title="Quick actions" className="section-block">
+    <Panel title="Quick Actions" className="section-block">
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
         <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture Image</Button>
@@ -76,10 +76,10 @@ export function Overview() {
     <div className="grid-two section-block"><PlantHealthCard state={state} /><WeatherCard state={state} now={now} />
       <Panel title="Automation" subtitle="Irrigation and fertilizer controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Unavailable' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
       <ReservoirCard state={state} now={now} />
-      <Panel title="Recent alerts" action={<ActionLink to="/alerts">View alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
-      <Panel title="Recent activity" action={<ActionLink to="/history">View activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
+      <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
+      <Panel title="Recent Activity" action={<ActionLink to="/history">View activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
     </div>
-    <Panel title="Sustainability overview" subtitle="Demo totals for SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
+    <Panel title="Sustainability Overview" subtitle="Demo totals for SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
       <dl className="sustainability-grid">
         <div><dt>Estimated water</dt><dd>{numberText(water, 2)} L</dd></div><div><dt>Watering sessions</dt><dd>{sessions}</dd></div>
         <div><dt>Estimated fertilizer</dt><dd>{numberText(fertilizer)} mL</dd></div><div><dt>Rain postponements</dt><dd>{skips}</dd></div><div><dt>Plant health warnings</dt><dd>{warnings}</dd></div>

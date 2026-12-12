@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { DiseaseApiHealth } from '../services/diseaseApi'
 import type { FarmState, Outcome } from '../types/farm'
 import type { FarmProvider } from '../services/provider'
 
@@ -8,6 +9,9 @@ export const FarmContext = createContext<{
   now: number
   provider: FarmProvider
   feedback: Feedback | null
+  apiHealth: DiseaseApiHealth
+  setApiHealth(next: DiseaseApiHealth): void
+  analyzingCapture: boolean
   change(operation: (state: FarmState, now: number) => FarmState, message?: string): void
   run(operation: (state: FarmState, now: number) => Outcome): void
   notify(message: string, ok?: boolean): void

@@ -66,8 +66,8 @@ export function History() {
     notify(`${numberText(records.length)} records exported.`)
   }
   return <>
-    <PageHeading title="Farm history" description="Review trends and export a record of simulated farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
-    <Panel title="Historical analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
+    <PageHeading title="Farm History" description="Review trends and export a record of simulated farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
+    <Panel title="Historical Analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
       <div className="filter-line form-grid">
         <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
         <label>From date<input type="date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={startDate} onChange={event => { setStartDate(event.target.value); setPage(0) }} /></label>
@@ -76,7 +76,7 @@ export function History() {
       {!valid && <p className="notice notice--warning" role="alert">Choose a start date before the end date within the available 30-day history.</p>}
       {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
     </Panel>
-    <Panel title="Historical records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
+    <Panel title="Historical Records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
       {records.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Date and time</th><th>Event type</th><th>Recorded value</th><th>Status</th><th>Source</th><th>Description</th></tr></thead>
           <tbody>{records.slice(visiblePage * 20, visiblePage * 20 + 20).map(row => <tr key={row.id}>

@@ -1,5 +1,5 @@
 import { DAY, DEVICES, HOUR, MINUTE, SENSORS, defaultSettings, deviceIds } from '../data/farm'
-import { sensorIds, type Connection, type DeviceId, type FarmState, type Scenario, type SensorId, type SensorReading, type SensorSample, type Settings } from '../types/farm'
+import { sensorIds, type AnalysisResult, type Connection, type DeviceId, type FarmState, type Scenario, type SensorId, type SensorReading, type SensorSample, type Settings } from '../types/farm'
 import { makeId } from '../utils/format'
 import { analyze } from './analysis'
 import { periodicCamera } from './camera'
@@ -8,6 +8,29 @@ import { appendSample, record } from './history'
 import { stopWatering, tickIrrigation } from './irrigation'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { demoSensors, refreshSensors } from './sensors'
+
+const DISEASE_SEEDS: Array<{ minutes: number; label: string; score: number; attention: boolean; explanation: string }> = [
+  { minutes: 26, label: 'Healthy', score: 96, attention: false, explanation: 'Continue routine visual checks and capture another image if appearance changes.' },
+  { minutes: 8 * 60, label: 'Healthy', score: 94, attention: false, explanation: 'Leaves show even coloration with no visible blight or spotting.' },
+  { minutes: 24 * 60, label: 'Healthy', score: 91, attention: false, explanation: 'Routine scan looks normal; maintain current watering and airflow.' },
+  { minutes: 2 * 24 * 60, label: 'Possible Disease', score: 78, attention: true, explanation: 'Minor leaf discoloration flagged for inspection; follow-up scans cleared.' },
+  { minutes: 3 * 24 * 60, label: 'Healthy', score: 89, attention: false, explanation: 'Foliage appears healthy with no spreading lesions.' },
+  { minutes: 5 * 24 * 60, label: 'Healthy', score: 95, attention: false, explanation: 'Canopy scan passed with high confidence.' },
+  { minutes: 6 * 24 * 60, label: 'Healthy', score: 92, attention: false, explanation: 'Baseline weekly check showed healthy leaves.' },
+]
+
+function seedDiseaseAnalyses(now: number): AnalysisResult[] {
+  return DISEASE_SEEDS.map((entry, index) => ({
+    id: index === 0 ? 'seed-disease' : `seed-disease-${index}`,
+    kind: 'disease',
+    label: entry.label,
+    score: entry.score,
+    at: now - entry.minutes * MINUTE,
+    source: 'Demo camera',
+    explanation: entry.explanation,
+    attention: entry.attention,
+  }))
+}
 
 const initialReading = (id: SensorId, now: number): SensorReading => ({ value: SENSORS[id].initial, at: now, quality: 'good', manual: false })
 
@@ -32,7 +55,7 @@ export function createFarm(now: number): FarmState {
     pump: null, dispenser: null, lastWatering: now - 3 * HOUR, lastFertilizing: now - 2 * DAY,
     fertilizerRuns: {}, emergency: false, lastSensorTick: now, lastCameraTick: now - 12 * MINUTE, rainHold: false,
   }
-  state.analyses.push({ id: 'seed-disease', kind: 'disease', label: 'Healthy', score: 96, at: now - 26 * MINUTE, source: 'Demo camera', explanation: 'Continue routine visual checks and capture another image if appearance changes.', attention: false })
+  state.analyses.push(...seedDiseaseAnalyses(now))
   for (const result of state.analyses) state = record(state, { at: result.at, type: result.kind, value: result.score ?? result.label, status: result.label, source: 'Demo analysis', description: result.explanation })
   for (const minutes of [28 * 1440, 12 * 1440, 5 * 1440, 180]) {
     const at = now - minutes * MINUTE
@@ -48,7 +71,22 @@ export function createFarm(now: number): FarmState {
 
 export function restartFarm(state: FarmState, now: number) {
   const stopped = stopWatering(state, now, 'Simulation restarted with pump off').state
-  return stopFertilizing(stopped, now, 'Simulation restarted with dispenser off.').state
+  let restarted = stopFertilizing(stopped, now, 'Simulation restarted with dispenser off.').state
+  const existingIds = new Set(restarted.analyses.map(result => result.id))
+  const existingSeed = restarted.analyses.find(result => result.id === 'seed-disease')
+  const anchor = existingSeed ? Math.min(now, existingSeed.at + 26 * MINUTE) : now
+  const backfill = seedDiseaseAnalyses(anchor).slice(1).filter(result => !existingIds.has(result.id))
+  if (backfill.length > 0) {
+    const analyses = [...restarted.analyses, ...backfill].sort((a, b) => b.at - a.at)
+    restarted = { ...restarted, analyses }
+    for (const item of backfill) {
+      restarted = record(restarted, {
+        at: item.at, type: 'disease', value: item.score ?? item.label, status: item.label, source: 'Demo analysis', description: item.explanation,
+      })
+    }
+    restarted = { ...restarted, records: [...restarted.records].sort((a, b) => b.at - a.at) }
+  }
+  return restarted
 }
 
 export function tickFarm(state: FarmState, now: number) {

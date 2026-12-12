@@ -55,7 +55,7 @@ export function Settings() {
     <PageHeading title="Settings" description="Make HarvestGuard match your farm, crop and monitoring preferences." />
     <div key={generation}>
       <div className="grid-two">
-        <Panel title="Farm details" subtitle="Malaysia time · Asia/Kuala_Lumpur">
+        <Panel title="Farm Details" subtitle="Malaysia time · Asia/Kuala_Lumpur">
           <form className="form-stack" onSubmit={saveFarm}>
             <div className="form-grid"><label>Farm name<input name="farm" maxLength={50} defaultValue={config.farm} required /></label><label>Crop species or name<input key={config.crop} name="crop" maxLength={50} defaultValue={config.crop} required /></label>
               <label>Location<select name="location" defaultValue={config.location}>{LOCATIONS.map(location => <option key={location}>{location}</option>)}</select></label>
@@ -63,7 +63,7 @@ export function Settings() {
             </div><Button type="submit" variant="primary" icon={Save}>Save farm details</Button>
           </form>
         </Panel>
-        <Panel title="Reading intervals" subtitle="The demo samples while HarvestGuard is open.">
+        <Panel title="Reading Intervals" subtitle="The demo samples while HarvestGuard is open.">
           <form className="form-stack" onSubmit={saveIntervals}><div className="form-grid">
             <label>Sensor interval (seconds)<input type="number" name="readings" min="5" max="3600" step="1" defaultValue={config.readingInterval} required /></label>
             <label>Camera interval (minutes)<input type="number" name="camera" min="1" max="1440" step="1" defaultValue={config.cameraInterval} required /></label>
@@ -73,13 +73,13 @@ export function Settings() {
           <Toggle label="Activity notifications" detail="Show watering, fertilizer and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
           <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
         </Panel>
-        <Panel title="Freshness labels" subtitle="Provisional classes for future model configuration.">
+        <Panel title="Freshness Labels" subtitle="Provisional classes for future model configuration.">
           <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save labels</Button></form>
         </Panel>
       </div>
       <div className="grid-two section-block">
-        <Panel title="Sensor thresholds" subtitle="Configurable demonstration targets in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
-        <div className="stack"><Panel title="Irrigation rules"><IrrigationToggle /><IrrigationEditor /></Panel><Panel title="Fertilization schedules"><ScheduleEditor /></Panel></div>
+        <Panel title="Sensor Thresholds" subtitle="Configurable demonstration targets in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
+        <div className="stack"><Panel title="Irrigation Rules"><IrrigationToggle /><IrrigationEditor /></Panel><Panel title="Fertilization Schedules"><ScheduleEditor /></Panel></div>
       </div>
       <div id="demo" className="section-block scroll-target stack">
         <Panel title="Demo Mode" subtitle="The simulation provides sample readings, forecasts, camera snapshots and actuator activity.">
