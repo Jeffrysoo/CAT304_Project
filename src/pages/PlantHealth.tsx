@@ -12,13 +12,12 @@ import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText } from '../utils/format'
 
 function Result({ result, analyzing = false, analyzingLabel }: { result?: AnalysisResult; analyzing?: boolean; analyzingLabel?: string }) {
-  const isAi = result?.source.startsWith('AI model')
   const content = !result ? (
     <EmptyState title="Analysis pending" detail="Analyze a photo or use the latest saved camera snapshot." icon={Leaf} />
   ) : (
     <div className="analysis-result">
       <div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.label}</StatusBadge><small>{dateText(result.at)}</small></div>
-      <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${isAi ? 'AI ' : ''}${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
+      <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
       <small>{result.source}</small>
     </div>
   )
@@ -39,10 +38,9 @@ function Result({ result, analyzing = false, analyzingLabel }: { result?: Analys
 
 function ResultHistory({ results }: { results: AnalysisResult[] }) {
   if (results.length === 0) return <p className="muted">No previous results.</p>
-  return <ul className="result-history">{results.slice(0, 5).map(result => {
-    const isAi = result.source.startsWith('AI model')
-    return <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}%${isAi ? ' AI' : ''}`}</StatusBadge></li>
-  })}</ul>
+  return <ul className="result-history">{results.slice(0, 5).map(result => (
+    <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}%`}</StatusBadge></li>
+  ))}</ul>
 }
 
 type UploadItem = { file: File; url: string; input: AnalysisInput }
