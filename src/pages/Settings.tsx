@@ -31,7 +31,10 @@ export function Settings() {
     }
     const location = String(form.get('location'))
     const units = String(form.get('units')) as FarmSettings['units']
-    change((current, at) => changeSettings(current, { ...current.settings, farm, crop, location, units }, at), 'Farm settings saved.')
+    change((current, at) => changeSettings(current, {
+      ...current.settings, farm, crop, location, units,
+      locationCoordinates: location === current.settings.location ? current.settings.locationCoordinates : undefined,
+    }, at), 'Farm settings saved.')
   }
   const saveIntervals = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -59,7 +62,10 @@ export function Settings() {
           <Panel title="Farm Details" subtitle="Malaysia time · Asia/Kuala_Lumpur">
             <form className="form-stack" onSubmit={saveFarm}>
               <div className="form-grid"><label>Farm name<input name="farm" maxLength={50} defaultValue={config.farm} required /></label><label>Crop species or name<input key={config.crop} name="crop" maxLength={50} defaultValue={config.crop} required /></label>
-                <label>Location<select name="location" defaultValue={config.location}>{LOCATIONS.map(location => <option key={location}>{location}</option>)}</select></label>
+                <label>Location<select name="location" defaultValue={config.location}>
+                  {!LOCATIONS.includes(config.location) && <option>{config.location}</option>}
+                  {LOCATIONS.map(location => <option key={location}>{location}</option>)}
+                </select></label>
                 <label>Display units<select name="units" defaultValue={config.units}><option value="metric">Metric · Celsius</option><option value="imperial">Imperial · Fahrenheit</option></select></label>
               </div><Button type="submit" variant="primary" icon={Save}>Save farm details</Button>
             </form>

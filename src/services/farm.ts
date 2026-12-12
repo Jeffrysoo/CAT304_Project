@@ -8,6 +8,7 @@ import { appendSample, record } from './history'
 import { stopWatering, tickIrrigation } from './irrigation'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { demoSensors, refreshSensors } from './sensors'
+import { sameForecastLocation } from './weather'
 
 const DISEASE_SEEDS: Array<{ minutes: number; label: string; score: number; attention: boolean; explanation: string }> = [
   { minutes: 26, label: 'Healthy', score: 96, attention: false, explanation: 'Continue routine visual checks and capture another image if appearance changes.' },
@@ -150,7 +151,9 @@ export function changeSettings(state: FarmState, settings: Settings, now: number
   }
   if (!settings.irrigation.enabled && updated.pump?.source === 'automatic') updated = stopWatering(updated, now, 'Automatic irrigation paused').state
   if (!settings.fertilizer.enabled && updated.dispenser?.source === 'automatic') updated = stopFertilizing(updated, now, 'Automatic fertilization paused.').state
-  if (state.settings.location !== settings.location) updated = setWeather(updated, updated.weather.mode, now)
+  if (!sameForecastLocation(state.settings, settings)) {
+    updated = setWeather({ ...updated, weather: { ...updated.weather, live: null } }, updated.weather.mode, now)
+  }
   return settings.demo ? sensorAlerts(updated, now) : updated
 }
 

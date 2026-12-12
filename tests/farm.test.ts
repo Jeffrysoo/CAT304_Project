@@ -12,7 +12,7 @@ import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
 import { getReading, sensorStatus } from '../src/services/sensors'
 import { demoWeather } from '../src/services/weather'
-import { fetchLiveForecast, wmoToCondition } from '../src/services/weatherApi'
+import { fetchLiveForecast, searchWeatherLocations, wmoToCondition } from '../src/services/weatherApi'
 import type { FarmState } from '../src/types/farm'
 
 const start = Date.parse('2026-12-10T02:30:00Z')
@@ -272,6 +272,39 @@ test('fetchLiveForecast parses Open-Meteo response and demoWeather honors simula
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('searched weather locations use their own coordinates and invalidate old forecasts', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'geocoding-api.open-meteo.com') {
+      assert.equal(url.searchParams.get('name'), 'Berlin')
+      return Response.json({ results: [{
+        id: 2950159, name: 'Berlin', admin1: 'Berlin', country: 'Germany',
+        latitude: 52.52, longitude: 13.41, timezone: 'Europe/Berlin',
+      }] })
+    }
+    assert.equal(url.hostname, 'api.open-meteo.com')
+    assert.equal(url.searchParams.get('latitude'), '52.52')
+    assert.equal(url.searchParams.get('longitude'), '13.41')
+    assert.equal(url.searchParams.get('timezone'), 'Europe/Berlin')
+    return Response.json({ current: { temperature_2m: 7 } })
+  })
+
+  assert.deepEqual(await searchWeatherLocations(' B '), [])
+  assert.equal(request.mock.callCount(), 0)
+  const [match] = await searchWeatherLocations(' Berlin ')
+  assert.equal(match.label, 'Berlin, Germany')
+  const farm = createFarm(start)
+  const selected = changeSettings(farm, { ...farm.settings, location: match.label, locationCoordinates: match.coordinates }, start)
+  const live = await fetchLiveForecast(selected.settings.location, start, undefined, selected.settings.locationCoordinates)
+  assert.equal(live.timeZone, 'Europe/Berlin')
+  const withLive = { ...selected, weather: { ...selected.weather, live } }
+  assert.equal(demoWeather.forecast(withLive)?.temperature, 7)
+  const differentCoordinates = changeSettings(withLive, {
+    ...withLive.settings, locationCoordinates: { ...match.coordinates, longitude: 13.42 },
+  }, start + 1000)
+  assert.equal(differentCoordinates.weather.live, null)
 })
 
 test('Live Mode reports unconnected devices and sensors as offline/unavailable and ignores manual connection edits', () => {

@@ -1,6 +1,8 @@
-import type { Forecast, ForecastPeriod, WeatherCondition } from '../types/farm'
+import { TIMEZONE } from '../data/farm'
+import type { Forecast, ForecastPeriod, WeatherCondition, WeatherCoordinates } from '../types/farm'
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast'
+const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 
 export const LOCATION_COORDS: Record<string, { lat: number; lon: number }> = {
   'Penang, Malaysia': { lat: 5.4141, lon: 100.3288 },
@@ -9,6 +11,41 @@ export const LOCATION_COORDS: Record<string, { lat: number; lon: number }> = {
   'Johor Bahru, Malaysia': { lat: 1.4927, lon: 103.7414 },
   'Kota Kinabalu, Malaysia': { lat: 5.9804, lon: 116.0735 },
   'Kuching, Sarawak': { lat: 1.5533, lon: 110.3592 },
+}
+
+export interface WeatherLocationMatch {
+  id: number
+  label: string
+  coordinates: WeatherCoordinates
+}
+
+interface GeocodingResult {
+  id: number
+  name: string
+  latitude: number
+  longitude: number
+  admin1?: string
+  admin2?: string
+  country?: string
+  timezone?: string
+}
+
+export async function searchWeatherLocations(query: string, signal?: AbortSignal): Promise<WeatherLocationMatch[]> {
+  const name = query.trim()
+  if (name.length < 2) return []
+
+  const params = new URLSearchParams({ name, count: '8', language: 'en' })
+  const res = await fetch(`${GEOCODING_URL}?${params}`, { signal })
+  if (!res.ok) throw new Error(`Open-Meteo location search error (${res.status})`)
+
+  const { results = [] } = await res.json() as { results?: GeocodingResult[] }
+  return results
+    .filter(place => place.name && Number.isFinite(place.latitude) && Number.isFinite(place.longitude))
+    .map(place => ({
+      id: place.id,
+      label: [...new Set([place.name, place.admin2, place.admin1, place.country].filter(Boolean))].join(', '),
+      coordinates: { latitude: place.latitude, longitude: place.longitude, timeZone: place.timezone },
+    }))
 }
 
 export function wmoToCondition(code: number): WeatherCondition {
@@ -21,6 +58,7 @@ export function wmoToCondition(code: number): WeatherCondition {
 }
 
 interface OpenMeteoResponse {
+  timezone?: string
   current?: {
     time?: number
     temperature_2m?: number
@@ -45,16 +83,20 @@ interface OpenMeteoResponse {
   }
 }
 
-export async function fetchLiveForecast(location: string, now: number, signal?: AbortSignal): Promise<Forecast> {
-  const coords = LOCATION_COORDS[location] ?? LOCATION_COORDS['Penang, Malaysia']
+export async function fetchLiveForecast(location: string, now: number, signal?: AbortSignal, coordinates?: WeatherCoordinates): Promise<Forecast> {
+  const preset = LOCATION_COORDS[location]
+  const latitude = coordinates?.latitude ?? preset?.lat
+  const longitude = coordinates?.longitude ?? preset?.lon
+  if (latitude === undefined || longitude === undefined) throw new Error('Weather location coordinates are unavailable.')
+  const timeZone = coordinates ? coordinates.timeZone ?? 'auto' : TIMEZONE
   const params = new URLSearchParams({
-    latitude: String(coords.lat),
-    longitude: String(coords.lon),
+    latitude: String(latitude),
+    longitude: String(longitude),
     current: 'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
     hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code',
     daily: 'weather_code,temperature_2m_max,precipitation_probability_max,precipitation_sum',
     timeformat: 'unixtime',
-    timezone: 'Asia/Kuala_Lumpur',
+    timezone: timeZone,
     forecast_days: '7',
   })
 
@@ -91,6 +133,7 @@ export async function fetchLiveForecast(location: string, now: number, signal?: 
     at: now,
     updatedAt: now,
     location,
+    timeZone: data.timezone ?? (timeZone === 'auto' ? undefined : timeZone),
     condition: wmoToCondition(current?.weather_code ?? (hourly[0]?.condition === 'Sunny' ? 0 : 1)),
     temperature: Math.round(current?.temperature_2m ?? hourly[0]?.temperature ?? 29),
     humidity: Math.round(current?.relative_humidity_2m ?? 72),

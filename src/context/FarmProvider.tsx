@@ -4,6 +4,7 @@ import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type D
 import { createFarm, demoImageInput, restartFarm } from '../services/farm'
 import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
+import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, Outcome, Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
@@ -93,14 +94,15 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     return () => window.clearInterval(timer)
   }, [commit, provider])
 
+  const { location, locationCoordinates } = state.settings
   useEffect(() => {
-    const location = state.settings.location
+    const selection = { location, locationCoordinates }
     const controller = new AbortController()
     const loadWeather = () => {
-      void fetchLiveForecast(location, Date.now(), controller.signal)
+      void fetchLiveForecast(location, Date.now(), controller.signal, locationCoordinates)
         .then(forecast => {
-          if (controller.signal.aborted) return
           const prev = current.current
+          if (controller.signal.aborted || !sameForecastLocation(prev.settings, selection)) return
           applyState({
             ...prev,
             weather: {
@@ -120,7 +122,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       controller.abort()
       window.clearInterval(timer)
     }
-  }, [applyState, state.settings.location])
+  }, [applyState, location, locationCoordinates])
 
   useEffect(() => {
     if (state.settings.demo) {

@@ -5,7 +5,7 @@ export const titleCase = (value: string) => value.charAt(0).toUpperCase() + valu
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 export const numberText = (value: number, digits = 1) => new Intl.NumberFormat('en-MY', { maximumFractionDigits: digits }).format(value)
 export const dateText = (at: number | null, options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) =>
-  at === null ? '—' : new Intl.DateTimeFormat('en-MY', { ...options, timeZone: TIMEZONE }).format(at)
+  at === null ? '—' : new Intl.DateTimeFormat('en-MY', { ...options, timeZone: options.timeZone ?? TIMEZONE }).format(at)
 export const timeText = (at: number | null) => dateText(at, { hour: 'numeric', minute: '2-digit', hour12: true })
 export const since = (at: number | null, now: number) => {
   if (at === null) return 'No reading yet'

@@ -1,7 +1,7 @@
 import { Cloud, Droplets, FlaskConical, MapPin, Umbrella, Wind } from 'lucide-react'
 import { weatherIcons } from '../components/FarmCards'
 import { Button, EmptyState, PageHeading, Panel, StatusBadge } from '../components/kit'
-import { LOCATIONS } from '../data/farm'
+import { WeatherLocationPicker } from '../components/WeatherLocationPicker'
 import { useFarm } from '../hooks/useFarm'
 import { changeSettings, setWeather } from '../services/farm'
 import { irrigationDecision } from '../services/irrigation'
@@ -14,14 +14,14 @@ export function Weather() {
   const outdated = !!forecast && weatherOutdated(forecast, now)
   const Icon = forecast ? weatherIcons[forecast.condition] : Cloud
   const units = state.settings.units
+  const timeZone = forecast?.timeZone ?? state.settings.locationCoordinates?.timeZone
   const isLive = state.weather.mode === 'normal' && state.weather.live?.location === state.settings.location && !outdated
   const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated forecast' : state.weather.mode === 'rain' ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
   return <>
     <PageHeading title="Weather" description="Plan irrigation around local weather conditions and rain forecasts." action={
-      <label className="farm-select weather-location"><MapPin size={18} /><span className="sr-only">Forecast location</span><select value={state.settings.location} onChange={event => {
-        const location = event.target.value
-        change((farm, at) => changeSettings(farm, { ...farm.settings, location }, at), 'Weather location updated.')
-      }}>{LOCATIONS.map(location => <option key={location}>{location}</option>)}</select></label>
+      <WeatherLocationPicker location={state.settings.location} onSelect={(location, locationCoordinates) => {
+        change((farm, at) => changeSettings(farm, { ...farm.settings, location, locationCoordinates }, at), 'Weather location updated.')
+      }} />
     } />
     {state.settings.demo && (
       <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
@@ -42,13 +42,13 @@ export function Weather() {
         {(!forecast || outdated) && <p className="notice notice--warning">{state.settings.irrigation.weatherAware ? (state.settings.irrigation.fallback === 'hold' ? 'Fallback pauses automatic watering until the forecast is current.' : 'Fallback uses validated soil readings and the usual safety checks.') : 'Weather-aware watering is disabled in irrigation settings.'}</p>}
       </Panel>
     </div>
-    <Panel title="Hourly Forecast" subtitle="The next eight hours" className="section-block">{forecast ? <div className="hour-grid">{forecast.hourly.map(hour => {
+    <Panel title="Hourly Forecast" subtitle="The next eight hours in local time" className="section-block">{forecast ? <div className="hour-grid">{forecast.hourly.map(hour => {
       const HourIcon = weatherIcons[hour.condition]
-      return <div key={hour.at}><small>{dateText(hour.at, { hour: 'numeric' })}</small><HourIcon size={27} aria-label={hour.condition} /><strong>{temperature(hour.temperature, units)}</strong><span>{hour.rainChance}% rain</span></div>
+      return <div key={hour.at}><small>{dateText(hour.at, { hour: 'numeric', minute: '2-digit', timeZone })}</small><HourIcon size={27} aria-label={hour.condition} /><strong>{temperature(hour.temperature, units)}</strong><span>{hour.rainChance}% rain</span></div>
     })}</div> : <EmptyState title="No hourly forecast" icon={Cloud} />}</Panel>
     <Panel title="Seven-Day Forecast" className="section-block">{forecast ? <ul className="forecast-list">{forecast.daily.map((day, index) => {
       const DayIcon = weatherIcons[day.condition]
-      return <li key={day.at}><strong>{index === 0 ? 'Today' : dateText(day.at, { weekday: 'long' })}</strong><span><DayIcon size={22} />{day.condition}</span><span>{day.rainChance}% rain</span><span>{rainfall(day.rainfall, units)}</span><strong>{temperature(day.temperature, units)}</strong></li>
+      return <li key={day.at}><strong>{index === 0 ? 'Today' : dateText(day.at, { weekday: 'long', timeZone })}</strong><span><DayIcon size={22} />{day.condition}</span><span>{day.rainChance}% rain</span><span>{rainfall(day.rainfall, units)}</span><strong>{temperature(day.temperature, units)}</strong></li>
     })}</ul> : <EmptyState title="No seven-day forecast" icon={Cloud} />}</Panel>
   </>
 }

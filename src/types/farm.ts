@@ -37,8 +37,9 @@ export interface Device { connection: Connection; lastSeen: number | null; label
 export interface Snapshot { id: string; at: number; image: number }
 export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; explanation: string; attention: boolean }
 export interface AnalysisInput { source: string; width: number; height: number; bytes: number }
+export interface WeatherCoordinates { latitude: number; longitude: number; timeZone?: string }
 export interface ForecastPeriod { at: number; condition: WeatherCondition; temperature: number; rainChance: number; rainfall: number }
-export interface Forecast extends ForecastPeriod { location: string; updatedAt: number; humidity: number; wind: number; hourly: ForecastPeriod[]; daily: ForecastPeriod[] }
+export interface Forecast extends ForecastPeriod { location: string; updatedAt: number; humidity: number; wind: number; hourly: ForecastPeriod[]; daily: ForecastPeriod[]; timeZone?: string }
 export interface Alert { id: string; key?: string; category: AlertCategory; title: string; description: string; severity: Severity; at: number; read: boolean; acknowledged: boolean; resolved?: boolean; route: string }
 export interface HistoryRecord { id: string; at: number; type: RecordType; value: string | number; status: string; source: HistorySource; description: string }
 export interface IrrigationSettings { enabled: boolean; trigger: number; target: number; runtime: number; cooldown: number; cutoff: number; weatherAware: boolean; fallback: 'hold' | 'soil' }
@@ -46,6 +47,7 @@ export interface FertilizerSchedule { id: string; start: number; everyDays: numb
 export interface FertilizerSettings { enabled: boolean; dosage: number; schedules: FertilizerSchedule[] }
 export interface Settings {
   farm: string; crop: string; location: string; readingInterval: number; cameraInterval: number
+  locationCoordinates?: WeatherCoordinates
   thresholds: Record<SensorId, Threshold>; irrigation: IrrigationSettings; fertilizer: FertilizerSettings
   notifications: { events: boolean; warnings: boolean }; units: 'metric' | 'imperial'; demo: boolean; freshnessLabels: [string, string, string, string]
 }

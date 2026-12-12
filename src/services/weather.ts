@@ -1,7 +1,15 @@
 import { DAY, HOUR } from '../data/farm'
-import type { FarmState, Forecast, ForecastPeriod, WeatherCondition } from '../types/farm'
+import type { FarmState, Forecast, ForecastPeriod, Settings, WeatherCondition } from '../types/farm'
 
 export const WEATHER_MAX_AGE = HOUR
+type ForecastLocation = Pick<Settings, 'location' | 'locationCoordinates'>
+export function sameForecastLocation(a: ForecastLocation, b: ForecastLocation) {
+  return a.location === b.location
+    && a.locationCoordinates?.latitude === b.locationCoordinates?.latitude
+    && a.locationCoordinates?.longitude === b.locationCoordinates?.longitude
+    && a.locationCoordinates?.timeZone === b.locationCoordinates?.timeZone
+}
+
 export interface WeatherProvider { forecast(state: FarmState): Forecast | null }
 export const demoWeather: WeatherProvider = {
   forecast(state) {
