@@ -262,6 +262,9 @@ export function PlantHealth() {
         </div>
       </div>
     </Panel>
+    <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check for leaf disease" className="section-block">
+      <ImageUpload busy={busy} setBusy={setBusy} />
+    </Panel>
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
         <Result result={freshness[0]} />
@@ -278,8 +281,5 @@ export function PlantHealth() {
         <h3 className="subheading">Previous Results</h3><ResultHistory results={disease.slice(1)} />
       </Panel>
     </div>
-    <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check for leaf disease" className="section-block">
-      <ImageUpload busy={busy} setBusy={setBusy} />
-    </Panel>
   </>
 }
