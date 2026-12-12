@@ -414,6 +414,7 @@ td:nth-child(3) { font-weight: 630; }
   .panel-heading > * { min-width: 0; }
   .panel-heading .select-wrap { max-width: 100%; }
   .grid-two, .grid-wide, .camera-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .stack { gap: 12px; }
   .sensor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .sensor-card { padding: 9px; }
   .sensor-card-value { font-size: 1.57rem; }
