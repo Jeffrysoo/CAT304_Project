@@ -6,7 +6,7 @@ import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, P
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
-import { checkDiseaseApiHealth, predictDiseaseWithApi } from '../services/diseaseApi'
+import { checkDiseaseApiHealth, predictDiseaseWithApi, predictFreshnessWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText } from '../utils/format'
@@ -185,6 +185,19 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
       setBusy(false)
     }, 650)
   }
+  const startFreshness = async () => {
+    if (!upload || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await predictFreshnessWithApi(upload.file, Date.now())
+      change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI freshness analysis complete.')
+    } catch (failure) {
+      setError(failure instanceof TypeError ? 'Could not reach the AI backend.' : failure instanceof Error ? failure.message : 'Freshness analysis failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
   return <>
     <div className={`upload-zone ${drag ? 'is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); if (!busy) setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={event => { event.preventDefault(); setDrag(false); void pick(event.dataTransfer.files[0]) }}>
       {upload ? <img src={upload.url} alt="Selected plant image preview" /> : <ImagePlus size={30} strokeWidth={1.5} aria-hidden="true" />}
@@ -196,10 +209,11 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
     <div className="button-row panel-footer">
       <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
+      <Button disabled={busy || validating || !upload} onClick={() => { void startFreshness() }}>Check Freshness</Button>
       {state.settings.demo && <Button disabled={busy || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>}
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
-    {busy && <LoadingSkeleton label={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />}
+    {busy && <LoadingSkeleton label="Running analysis…" />}
     {pendingPaste && (
       <ConfirmationDialog
         title="Use pasted image?"

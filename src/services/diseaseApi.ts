@@ -3,6 +3,32 @@ import { makeId } from '../utils/format'
 
 export const DISEASE_API_URL = (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
 
+export async function predictFreshnessWithApi(file: File, now: number): Promise<AnalysisResult> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Freshness API error (${response.status}).`)
+  }
+  const { label, confidence } = await response.json() as { label: string; confidence: number }
+  if (!['Fresh', 'Not so fresh', 'Wilting'].includes(label) || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+    throw new Error('The freshness model returned an unexpected result.')
+  }
+  const attention = label !== 'Fresh'
+  const score = Math.round(confidence * 1000) / 10
+  return {
+    id: makeId('freshness', now),
+    kind: 'freshness',
+    label,
+    score,
+    at: now,
+    source: `AI model · ${file.name}`,
+    attention,
+    explanation: `Model confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
+  }
+}
+
 interface ApiPrediction {
   raw: string
   crop: string
