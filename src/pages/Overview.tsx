@@ -13,6 +13,7 @@ import { SENSORS, type TimeRange } from '../data/farm'
 import { sensorIds, type SensorId } from '../types/farm'
 import { analyze } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
+import { deviceConnection } from '../services/devices'
 import { demoImageInput } from '../services/farm'
 import { irrigationDecision } from '../services/irrigation'
 import { actuatorState } from '../services/safety'
@@ -30,6 +31,7 @@ export function Overview() {
   const latestHealth = ['freshness', 'disease'].map(kind => state.analyses.find(result => result.kind === kind))
   const health = latestHealth.some(result => result?.attention)
   const healthUnknown = latestHealth.some(result => result?.score == null)
+  const controllerOnline = deviceConnection(state, 'controller') === 'online'
   const sensorAttention = sensorIds.some(id => sensorStatus(state, id, now) !== 'normal')
   const watering = actuatorState(state, 'pump')
   const recentRecords = state.records.filter(row => row.type !== 'water' && row.type !== 'freshness').slice(0, 4)
@@ -46,7 +48,7 @@ export function Overview() {
         <div className="hero-crop"><Sprout size={15} />{state.settings.crop}<span />{state.settings.farm}</div>
         <p className="hero-greeting">Welcome back, grower.</p>
         <h2>{health ? 'Your plants need a closer look' : sensorAttention || healthUnknown ? 'Let’s check on your plants' : 'Your plants are thriving!'}</h2>
-        <p className="hero-description">{health ? 'A recent plant health analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update your plant health status.' : 'Your growing conditions are within the configured target ranges.'}</p>
+        <p className="hero-description">{!controllerOnline ? 'No hardware controller is connected. Connect your farm controller or enable Demo Mode in Settings.' : health ? 'A recent plant health analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update your plant health status.' : 'Your growing conditions are within the configured target ranges.'}</p>
         <div className="hero-actions"><ActionLink to="/plant-health" icon={Leaf} primary>View Plant Health</ActionLink><StatusBadge tone={health || sensorAttention ? 'warning' : healthUnknown ? 'unavailable' : 'normal'}>{health ? 'Review plant health' : sensorAttention ? 'Check conditions' : healthUnknown ? 'Health check pending' : 'Healthy growing conditions'}</StatusBadge></div>
         <span className="hero-caption"><Clock3 size={14} />{snapshot ? `Latest capture ${dateText(snapshot.at, { hour: 'numeric', minute: '2-digit' })}` : 'No camera snapshot'}</span>
       </div>
@@ -60,7 +62,7 @@ export function Overview() {
         <label className="select-wrap chart-sensor-select"><span className="sr-only">Trend sensor</span><select value={sensor} onChange={event => setSensor(event.target.value as SensorId)}>{sensorIds.map(id => <option key={id} value={id}>{SENSORS[id].label}</option>)}</select><ChevronDown size={15} /></label>
         <SensorChart id={sensor} data={series} range={range} units={state.settings.units} height={205} />
       </Panel>
-      <Panel title="Plant Camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Disconnected'}</StatusBadge>}>
+      <Panel title="Plant Camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Offline'}</StatusBadge>}>
         <CameraPreview snapshot={snapshot} online={cameraOnline(state)} compact />
         <div className="button-row panel-footer"><ActionLink to="/plant-health" icon={Camera}>Open camera</ActionLink></div>
       </Panel>
@@ -74,7 +76,7 @@ export function Overview() {
       </div>
     </Panel>
     <div className="grid-two section-block"><PlantHealthCard state={state} /><WeatherCard state={state} now={now} />
-      <Panel title="Automation" subtitle="Irrigation and fertilizer controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Unavailable' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
+      <Panel title="Automation" subtitle="Irrigation and fertilizer controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Offline' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
       <ReservoirCard state={state} now={now} />
       <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
       <Panel title="Recent Activity" action={<ActionLink to="/history">View activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>

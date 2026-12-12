@@ -3,6 +3,7 @@ import { Activity, Bell, CalendarDays, ChevronsUpDown, CloudSun, Cpu, Ellipsis, 
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { FeedbackToast } from '../components/kit'
 import { useFarm } from '../hooks/useFarm'
+import { deviceConnection } from '../services/devices'
 import { dateText } from '../utils/format'
 
 export const pages: { to: string; title: string; icon: LucideIcon; mobile?: string }[] = [
@@ -19,7 +20,7 @@ export function AppLayout() {
   const { pathname, hash } = useLocation()
   const current = pages.find(page => page.to === pathname) ?? pages[0]
   const unread = state.alerts.filter(alert => !alert.read).length
-  const online = state.devices.controller.connection === 'online'
+  const online = deviceConnection(state, 'controller') === 'online'
   const ConnectionIcon = online ? Wifi : WifiOff
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0 })
@@ -41,7 +42,7 @@ export function AppLayout() {
         {pages.map(({ to, title, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'}><Icon size={19} strokeWidth={1.75} /><span>{title}</span>{to === '/alerts' && unread > 0 && <span className="nav-count">{unread}</span>}</NavLink>)}
       </nav>
       <div className="sidebar-bottom">
-        <Link to="/devices" className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{online ? 'System online' : 'Controller unavailable'}</strong><small>Connected devices</small></span><span className={`connection-dot ${online ? '' : 'is-offline'}`} /></Link>
+        <Link to="/devices" className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{online ? 'System online' : 'System offline'}</strong><small>Connected devices</small></span><span className={`connection-dot ${online ? '' : 'is-offline'}`} /></Link>
         <Link to="/settings" className="side-profile"><span className="avatar">FM</span><span><strong>Farm Manager</strong><small>Farm workspace</small></span><ChevronsUpDown size={16} aria-hidden="true" /></Link>
       </div>
     </aside>
@@ -49,7 +50,7 @@ export function AppLayout() {
       <header className="topbar">
         <div className="topbar-title"><Link className="brand-mark mobile-brand" to="/" aria-label="HarvestGuard home"><Leaf size={20} /></Link><span>{current.title}</span><span className="topbar-date"><CalendarDays size={16} />{dateText(now, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
         <div className="topbar-actions">
-          <Link to="/settings#demo" className={`demo-indicator ${!state.settings.demo ? 'demo-indicator--paused' : ''}`}><FlaskConical size={15} /> <span>{state.settings.demo ? 'Demo Mode' : 'Demo Paused'}</span></Link>
+          <Link to="/settings#demo" className={`demo-indicator ${!state.settings.demo ? 'demo-indicator--paused' : ''}`}><FlaskConical size={15} /> <span>{state.settings.demo ? 'Demo Mode' : 'Live Mode'}</span></Link>
           <Link to="/alerts" className="icon-button notification-button" aria-label={`Alerts, ${unread} unread`}><Bell size={20} strokeWidth={1.8} />{unread > 0 && <span>{unread > 99 ? '99+' : unread}</span>}</Link>
           <Link className="avatar topbar-avatar" to="/settings" aria-label="Farm Manager settings">FM</Link>
         </div>

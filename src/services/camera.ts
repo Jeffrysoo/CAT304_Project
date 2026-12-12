@@ -1,9 +1,10 @@
 import { MINUTE } from '../data/farm'
 import type { FarmState, Outcome } from '../types/farm'
 import { makeId } from '../utils/format'
+import { deviceConnection } from './devices'
 import { record } from './history'
 
-export const cameraOnline = (state: FarmState) => state.devices.camera.connection === 'online'
+export const cameraOnline = (state: FarmState) => deviceConnection(state, 'camera') === 'online'
 export interface CameraProvider {
   capture(state: FarmState, now: number, source?: 'Manual control' | 'Automation'): Outcome
   refresh(state: FarmState, now: number): Outcome

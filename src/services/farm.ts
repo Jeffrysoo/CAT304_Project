@@ -103,17 +103,18 @@ export function tickFarm(state: FarmState, now: number) {
 
 export function updateDevice(state: FarmState, id: DeviceId, connection: Connection, now: number, label = state.devices[id].label) {
   const old = state.devices[id]
-  let updated = { ...state, devices: { ...state.devices, [id]: { label, connection, lastSeen: connection === 'online' ? now : old.lastSeen } } }
-  if (old.connection === connection) return updated
+  const nextConnection = state.settings.demo ? connection : old.connection
+  let updated = { ...state, devices: { ...state.devices, [id]: { label, connection: nextConnection, lastSeen: nextConnection === 'online' && state.settings.demo ? now : old.lastSeen } } }
+  if (old.connection === nextConnection) return updated
   const key = `device-${id}`
-  updated = record(updated, { at: now, type: 'device', value: connection, status: connection, source: 'Simulator', description: `${label} changed connection state.` })
-  if (connection === 'online') {
+  updated = record(updated, { at: now, type: 'device', value: nextConnection, status: nextConnection, source: 'Simulator', description: `${label} changed connection state.` })
+  if (nextConnection === 'online') {
     if (id === 'controller' || sensorIds.some(sensor => SENSORS[sensor].device === id)) {
       updated = { ...updated, lastSensorTick: now - updated.settings.readingInterval * 1000 }
     }
     return resolveCondition(updated, key)
   }
-  updated = addAlert(updated, { key, at: now, category: 'Device connection', title: `${label} is ${connection}`, description: 'Check the device connection in Devices.', severity: id === 'controller' ? 'critical' : 'warning', route: '/devices' })
+  updated = addAlert(updated, { key, at: now, category: 'Device connection', title: `${label} is ${nextConnection}`, description: 'Check the device connection in Devices.', severity: id === 'controller' ? 'critical' : 'warning', route: '/devices' })
   if (id === 'controller' || id === 'pump' || id === 'soil' || id === 'reservoir') updated = stopWatering(updated, now, 'A required device connection was lost').state
   if (id === 'controller' || id === 'dispenser' || id === 'soil' || id === 'reservoir') updated = stopFertilizing(updated, now, 'A required device connection was lost.').state
   return updated
@@ -141,7 +142,12 @@ export function setWeather(state: FarmState, mode: FarmState['weather']['mode'],
 
 export function changeSettings(state: FarmState, settings: Settings, now: number) {
   let updated = { ...state, settings }
-  if (!settings.demo) updated = stopFertilizing(stopWatering(updated, now, 'Demo Mode paused').state, now, 'Demo Mode paused.').state
+  if (!settings.demo) {
+    updated = stopFertilizing(stopWatering(updated, now, 'Demo Mode paused').state, now, 'Demo Mode paused.').state
+    if (state.settings.demo && updated.weather.mode !== 'normal') {
+      updated = setWeather(updated, 'normal', now)
+    }
+  }
   if (!settings.irrigation.enabled && updated.pump?.source === 'automatic') updated = stopWatering(updated, now, 'Automatic irrigation paused').state
   if (!settings.fertilizer.enabled && updated.dispenser?.source === 'automatic') updated = stopFertilizing(updated, now, 'Automatic fertilization paused.').state
   if (state.settings.location !== settings.location) updated = setWeather(updated, updated.weather.mode, now)

@@ -1,5 +1,6 @@
 import { MINUTE } from '../data/farm'
 import type { AutomationCommand, FarmState, SafetyDecision } from '../types/farm'
+import { deviceConnection } from './devices'
 import { getReading } from './sensors'
 import { demoWeather, rainExpected, weatherOutdated } from './weather'
 
@@ -7,20 +8,20 @@ const blocked = (code: SafetyDecision['code'], message: string): SafetyDecision 
 const ready: SafetyDecision = { allowed: true, code: 'ready', message: 'Safety checks passed. The actuator is ready.' }
 
 export function actuatorAvailable(state: FarmState, actuator: AutomationCommand['actuator']) {
-  return state.devices.controller.connection === 'online' && state.devices[actuator].connection === 'online'
+  return deviceConnection(state, actuator) === 'online'
 }
 
 export function actuatorState(state: FarmState, actuator: AutomationCommand['actuator']) {
-  if (!actuatorAvailable(state, actuator)) return 'Unavailable'
+  if (!actuatorAvailable(state, actuator)) return 'Offline'
   return state[actuator] ? (actuator === 'pump' ? 'Watering' : 'Dispensing') : 'Idle'
 }
 
 export function validateSafety(state: FarmState, command: AutomationCommand, ongoing = false): SafetyDecision {
   const { actuator, source, requestedAt: now } = command
   if (command.action === 'stop') return ready
-  if (!state.settings.demo) return blocked('demo', 'Enable Demo Mode in Settings to run controls.')
   if (state.emergency) return blocked('emergency', 'Emergency stop is active. Clear it before starting equipment.')
   if (!actuatorAvailable(state, actuator)) return blocked('hardware', `The ${actuator === 'pump' ? 'water pump' : 'fertilizer dispenser'} or controller is disconnected.`)
+  if (!state.settings.demo) return blocked('demo', 'Enable Demo Mode in Settings to run controls.')
   if (!ongoing && (state.pump || state.dispenser)) return blocked('active', 'Wait for the current equipment cycle to finish.')
   const moisture = getReading(state, 'moisture', now)
   const reservoir = getReading(state, 'reservoir', now)

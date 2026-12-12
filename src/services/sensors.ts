@@ -1,6 +1,7 @@
 import { MINUTE, SENSORS } from '../data/farm'
 import { sensorIds, type FarmState, type SensorId, type SensorSample, type SensorStatus } from '../types/farm'
 import { clamp } from '../utils/format'
+import { deviceConnection } from './devices'
 
 export interface SensorProvider {
   snapshot(state: FarmState, at: number): SensorSample
@@ -12,7 +13,7 @@ export const staleAfter = (state: FarmState) => Math.max(2 * MINUTE, 3_000 * sta
 export function sensorStatus(state: FarmState, id: SensorId, now: number): SensorStatus {
   const reading = state.sensors[id]
   const threshold = state.settings.thresholds[id]
-  if (state.devices.controller.connection !== 'online' || state.devices[SENSORS[id].device].connection !== 'online') return 'unavailable'
+  if (deviceConnection(state, 'controller') !== 'online' || deviceConnection(state, SENSORS[id].device) !== 'online') return 'unavailable'
   if (reading.quality === 'invalid') return 'invalid'
   if (reading.at === null || reading.quality === 'missing' || reading.value === null) return 'empty'
   if (reading.quality === 'stale' || now - reading.at > staleAfter(state)) return 'stale'

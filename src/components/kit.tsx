@@ -6,7 +6,7 @@ import { ranges, type TimeRange } from '../data/farm'
 import type { Alert, HistoryRecord, SensorStatus } from '../types/farm'
 
 export const sensorStatusLabel: Record<SensorStatus, string> = {
-  normal: 'In range', warning: 'Outside target', critical: 'Critical', unavailable: 'Disconnected',
+  normal: 'In range', warning: 'Outside target', critical: 'Critical', unavailable: 'Offline',
   invalid: 'Invalid reading', stale: 'Outdated reading', empty: 'No reading',
 }
 

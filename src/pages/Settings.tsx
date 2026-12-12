@@ -86,7 +86,7 @@ export function Settings() {
       </div>
       <div id="demo" className="scroll-target stack">
         <Panel title="Demo Mode" subtitle="The simulation provides sample readings, forecasts, camera snapshots and actuator activity.">
-          <Toggle label="Run farm simulation" detail="Pausing stops simulated equipment and keeps saved settings and history." checked={config.demo} onChange={demo => change((farm, at) => changeSettings(farm, { ...farm.settings, demo }, at), demo ? 'Demo Mode enabled.' : 'Demo Mode paused.')} />
+          <Toggle label="Run farm simulation" detail="Pausing stops simulated equipment and keeps saved settings and history." checked={config.demo} onChange={demo => change((farm, at) => changeSettings(farm, { ...farm.settings, demo }, at), demo ? 'Demo Mode enabled.' : 'Switched to Live Mode. Unconnected hardware will appear offline.')} />
           <Button icon={Trash2} variant="danger" onClick={() => setReset(true)}>Reset demonstration data</Button>
         </Panel>
         <DemoPanel />

@@ -238,7 +238,7 @@ export function PlantHealth() {
   }
   return <>
     <PageHeading title="Plant Health" description="Inspect your plants up close, track freshness, and monitor leaf health." />
-    <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Live feed and gallery" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Camera online' : 'Camera disconnected'}</StatusBadge>}>
+    <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Live feed and gallery" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Online' : 'Offline'}</StatusBadge>}>
       <div className="camera-layout">
         <CameraPreview snapshot={snapshot} online={online} />
         <div className="camera-controls">
@@ -259,7 +259,7 @@ export function PlantHealth() {
       <Panel
         title="Disease Monitoring"
         subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Offline mode · Start local FastAPI server for live AI predictions'}
-        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'AI API online' : 'Offline fallback'}</StatusBadge>}
+        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'Online' : 'Offline'}</StatusBadge>}
       >
         <Result result={disease[0]} analyzing={busy || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
         <TrendChart data={[...disease].reverse().map(result => ({ at: result.at, value: result.score }))} label="Disease confidence" range="week" unit="%" height={175} />

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
-import { demoCamera } from '../src/services/camera'
+import { cameraOnline, demoCamera } from '../src/services/camera'
+import { deviceConnection } from '../src/services/devices'
 import { detectNewCapture, getSnapshotImageAsset, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -85,7 +86,7 @@ test('disconnection aborts watering, blocks starts, leaves stop requests availab
   assert.ok(farm.pump)
   const offline = updateDevice(farm, 'controller', 'offline', start + 1000)
   assert.equal(offline.pump, null)
-  assert.equal(actuatorState(offline, 'pump'), 'Unavailable')
+  assert.equal(actuatorState(offline, 'pump'), 'Offline')
   assert.equal(getReading(offline, 'moisture', start + 1000), null)
   assert.equal(command(offline, start + 1000).ok, false)
   const stop = command(offline, start + 2000, 'pump', 'stop')
@@ -270,4 +271,27 @@ test('fetchLiveForecast parses Open-Meteo response and demoWeather honors simula
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('Live Mode reports unconnected devices and sensors as offline/unavailable and ignores manual connection edits', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start + 1000)
+
+  assert.equal(deviceConnection(live, 'controller'), 'offline')
+  assert.equal(deviceConnection(live, 'camera'), 'offline')
+  assert.equal(deviceConnection(live, 'soil'), 'offline')
+  assert.equal(deviceConnection(live, 'pump'), 'offline')
+  assert.equal(sensorStatus(live, 'moisture', start + 1000), 'unavailable')
+  assert.equal(getReading(live, 'moisture', start + 1000), null)
+  assert.equal(cameraOnline(live), false)
+  assert.equal(actuatorState(live, 'pump'), 'Offline')
+
+  const edited = updateDevice(live, 'controller', 'offline', start + 2000, 'Custom Controller')
+  assert.equal(edited.devices.controller.label, 'Custom Controller')
+  assert.equal(edited.devices.controller.connection, 'online')
+  assert.equal(deviceConnection(edited, 'controller'), 'offline')
+
+  const restored = changeSettings(edited, { ...edited.settings, demo: true }, start + 3000)
+  assert.equal(deviceConnection(restored, 'controller'), 'online')
+  assert.equal(cameraOnline(restored), true)
 })
