@@ -4,7 +4,7 @@ export const TIMEZONE = 'Asia/Kuala_Lumpur'
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR
-export const LOCATIONS = ['Penang, Malaysia', 'Kuala Lumpur, Malaysia', 'Ipoh, Malaysia', 'Johor Bahru, Malaysia', 'Kota Kinabalu, Malaysia']
+export const LOCATIONS = ['Penang, Malaysia', 'Kuala Lumpur, Malaysia', 'Ipoh, Malaysia', 'Johor Bahru, Malaysia', 'Kota Kinabalu, Malaysia', 'Kuching, Sarawak']
 
 export const SENSORS: Record<SensorId, SensorDefinition> = {
   moisture: { label: 'Soil moisture', unit: '%', initial: 42, device: 'soil', color: '#4b936d', min: 30, max: 60, floor: 0, limit: 100, step: 1 },

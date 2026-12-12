@@ -83,7 +83,7 @@ Settings and recent history persist in `localStorage` for the browser origin. Ke
 | Camera | Bundled botanical images, manual & periodic capture, snapshot gallery | ESP32-CAM live snapshots, optional stream, image storage |
 | Disease detection | Trained MobileNetV2 (`38` PlantVillage classes) served by local FastAPI backend, with offline fallback | Cloud/edge deployment and crop-specific fine-tuned models |
 | Freshness monitoring | Deterministic labels and scores for sample conditions | Trained freshness model served by an inference API |
-| Weather | Location-aware sample forecasts and configurable staleness | Weather API with real observations and forecasts |
+| Weather | Live Open-Meteo forecasts for Malaysian cities, with offline fallback and Forecast Simulator | Additional hyper-local weather stations |
 | Irrigation and fertilizer | Browser simulation with shared safety validation and estimated water and dosage | ESP32 firmware, verified actuator feedback, calibrated flow and dosage |
 | Notifications and records | Shared in-memory state persisted in `localStorage` | Backend persistence, multi-user rules, and notification delivery |
 

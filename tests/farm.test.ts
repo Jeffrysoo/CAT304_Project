@@ -9,6 +9,8 @@ import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
 import { getReading, sensorStatus } from '../src/services/sensors'
+import { demoWeather } from '../src/services/weather'
+import { fetchLiveForecast, wmoToCondition } from '../src/services/weatherApi'
 import type { FarmState } from '../src/types/farm'
 
 const start = Date.parse('2026-12-10T02:30:00Z')
@@ -215,6 +217,56 @@ test('predictSnapshotWithApi sends captured snapshot image to disease model and 
     assert.equal(updated.analyses.find(item => item.kind === 'disease')?.label, 'Tomato · Early blight')
     assert.ok(updated.records.some(row => row.type === 'disease' && row.source === 'AI model'))
     assert.ok(updated.alerts.some(alert => alert.category === 'Disease'))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('fetchLiveForecast parses Open-Meteo response and demoWeather honors simulator overrides', async () => {
+  assert.equal(wmoToCondition(0), 'Sunny')
+  assert.equal(wmoToCondition(2), 'Partly cloudy')
+  assert.equal(wmoToCondition(45), 'Cloudy')
+  assert.equal(wmoToCondition(63), 'Light rain')
+  assert.equal(wmoToCondition(95), 'Thunderstorms')
+
+  const originalFetch = globalThis.fetch
+  const startSec = Math.floor(start / 1000)
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    current: { temperature_2m: 31.4, relative_humidity_2m: 76, precipitation: 0.4, weather_code: 2, wind_speed_10m: 14.2 },
+    hourly: {
+      time: Array.from({ length: 10 }, (_, i) => startSec + i * 3600),
+      temperature_2m: Array.from({ length: 10 }, (_, i) => 30 + (i % 3)),
+      precipitation_probability: Array.from({ length: 10 }, (_, i) => 10 + i * 5),
+      precipitation: Array.from({ length: 10 }, () => 0.2),
+      weather_code: Array.from({ length: 10 }, () => 1),
+    },
+    daily: {
+      time: Array.from({ length: 7 }, (_, i) => startSec + i * 86400),
+      weather_code: [0, 61, 95, 2, 3, 1, 0],
+      temperature_2m_max: [32, 29, 28, 31, 30, 32, 33],
+      precipitation_probability_max: [15, 80, 90, 20, 30, 10, 5],
+      precipitation_sum: [0, 8.4, 15.2, 0, 1.1, 0, 0],
+    },
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch
+
+  try {
+    const farm = createFarm(start)
+    const live = await fetchLiveForecast('Penang, Malaysia', start)
+    assert.equal(live.location, 'Penang, Malaysia')
+    assert.equal(live.condition, 'Partly cloudy')
+    assert.equal(live.temperature, 31)
+    assert.equal(live.humidity, 76)
+    assert.equal(live.wind, 14)
+    assert.equal(live.hourly.length, 8)
+    assert.equal(live.daily.length, 7)
+    assert.equal(live.daily[2].condition, 'Thunderstorms')
+
+    const withLive: FarmState = { ...farm, weather: { ...farm.weather, live, updatedAt: start } }
+    assert.equal(demoWeather.forecast(withLive)?.temperature, 31)
+    assert.equal(demoWeather.forecast(setWeather(withLive, 'rain', start))?.condition, 'Light rain')
+    assert.equal(demoWeather.forecast(setWeather(withLive, 'unavailable', start)), null)
+    const stale = setWeather(withLive, 'stale', start)
+    assert.ok(demoWeather.forecast(stale)!.updatedAt < start)
   } finally {
     globalThis.fetch = originalFetch
   }

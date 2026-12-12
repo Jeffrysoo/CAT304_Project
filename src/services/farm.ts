@@ -93,7 +93,7 @@ export function tickFarm(state: FarmState, now: number) {
   if (!state.settings.demo) return state
   let updated = refreshSensors(state, now)
   if (updated !== state) updated = appendSample(updated, demoSensors.snapshot(updated, now))
-  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'rain') && now - updated.weather.updatedAt >= 20 * MINUTE) {
+  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'rain') && (!updated.weather.live || updated.weather.live.location !== updated.settings.location) && now - updated.weather.updatedAt >= 20 * MINUTE) {
     updated = { ...updated, weather: { ...updated.weather, updatedAt: now } }
   }
   updated = periodicCamera(updated, now)
@@ -136,7 +136,7 @@ export function setEmergency(state: FarmState, emergency: boolean, now: number) 
 }
 
 export function setWeather(state: FarmState, mode: FarmState['weather']['mode'], now: number): FarmState {
-  return { ...state, weather: { mode, updatedAt: mode === 'stale' ? now - 3 * HOUR : now }, rainHold: mode === 'rain' ? state.rainHold : false }
+  return { ...state, weather: { ...state.weather, mode, updatedAt: mode === 'stale' ? now - 3 * HOUR : now }, rainHold: mode === 'rain' ? state.rainHold : false }
 }
 
 export function changeSettings(state: FarmState, settings: Settings, now: number) {

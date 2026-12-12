@@ -14,6 +14,8 @@ export function Weather() {
   const outdated = !!forecast && weatherOutdated(forecast, now)
   const Icon = forecast ? weatherIcons[forecast.condition] : Cloud
   const units = state.settings.units
+  const isLive = state.weather.mode === 'normal' && state.weather.live?.location === state.settings.location && !outdated
+  const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated forecast' : state.weather.mode === 'rain' ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
   return <>
     <PageHeading title="Weather" description="Plan irrigation around local weather conditions and rain forecasts." action={
       <label className="farm-select weather-location"><MapPin size={18} /><span className="sr-only">Forecast location</span><select value={state.settings.location} onChange={event => {
@@ -23,7 +25,7 @@ export function Weather() {
     } />
     <section className="weather-hero">
       <div><p><MapPin size={17} />{state.settings.location}</p><h2>{forecast ? temperature(forecast.temperature, units) : '—'}</h2><strong>{forecast?.condition ?? 'Forecast unavailable'}</strong><span>{forecast ? `Updated ${dateText(forecast.updatedAt)} MYT` : 'No forecast data available'}</span></div>
-      <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{outdated ? 'Outdated forecast' : forecast ? 'Forecast active' : 'Unavailable'}</StatusBadge>
+      <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{badgeText}</StatusBadge>
     </section>
     <div className="grid-two section-block">
       <Panel title="Current Conditions">{forecast ? <dl className="weather-metrics">

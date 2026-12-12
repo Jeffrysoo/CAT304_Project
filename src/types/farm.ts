@@ -36,7 +36,7 @@ export interface ActuatorRun { startedAt: number; endsAt: number; updatedAt: num
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>
   samples: SensorSample[]; snapshots: Snapshot[]; analyses: AnalysisResult[]; alerts: Alert[]; records: HistoryRecord[]
-  weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number }
+  weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
   pump: ActuatorRun | null; dispenser: ActuatorRun | null; lastWatering: number | null; lastFertilizing: number | null
   fertilizerRuns: Record<string, number>; emergency: boolean; lastSensorTick: number; lastCameraTick: number; rainHold: boolean
 }

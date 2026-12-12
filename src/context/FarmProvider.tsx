@@ -3,6 +3,7 @@ import { analyze, applyAnalysisResults } from '../services/analysis'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm } from '../services/farm'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
+import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, Outcome, Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
 
@@ -90,6 +91,35 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     }, 1000)
     return () => window.clearInterval(timer)
   }, [commit, provider])
+
+  useEffect(() => {
+    const location = state.settings.location
+    const controller = new AbortController()
+    const loadWeather = () => {
+      void fetchLiveForecast(location, Date.now(), controller.signal)
+        .then(forecast => {
+          if (controller.signal.aborted) return
+          const prev = current.current
+          applyState({
+            ...prev,
+            weather: {
+              ...prev.weather,
+              live: forecast,
+              updatedAt: prev.weather.mode === 'normal' ? forecast.updatedAt : prev.weather.updatedAt,
+            },
+          })
+        })
+        .catch(() => {
+          // Keep offline fallback weather when Open-Meteo is unreachable.
+        })
+    }
+    loadWeather()
+    const timer = window.setInterval(loadWeather, 20 * 60_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [applyState, state.settings.location])
 
   useEffect(() => {
     setPersistenceError(!provider.settings.save(state))
