@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm } from '../services/farm'
+import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
 import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, Outcome, Snapshot } from '../types/farm'
@@ -120,6 +121,35 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       window.clearInterval(timer)
     }
   }, [applyState, state.settings.location])
+
+  useEffect(() => {
+    if (state.settings.demo) {
+      if (current.current.liveHardware != null) {
+        applyState(applyLiveHardware(current.current, null, Date.now()))
+      }
+      return
+    }
+    const controller = new AbortController()
+    const poll = () => {
+      void fetchHardwareTelemetry(controller.signal)
+        .then(snapshot => {
+          if (!controller.signal.aborted) {
+            applyState(applyLiveHardware(current.current, snapshot, Date.now()))
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            applyState(applyLiveHardware(current.current, null, Date.now()))
+          }
+        })
+    }
+    poll()
+    const timer = window.setInterval(poll, 3000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [applyState, state.settings.demo])
 
   useEffect(() => {
     setPersistenceError(!provider.settings.save(state))

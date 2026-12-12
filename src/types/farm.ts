@@ -33,10 +33,18 @@ export interface Settings {
 }
 export interface AutomationCommand { actuator: 'pump' | 'dispenser'; action: 'start' | 'stop'; source: 'manual' | 'automatic'; requestedAt: number }
 export interface ActuatorRun { startedAt: number; endsAt: number; updatedAt: number; source: AutomationCommand['source']; amount: number; scheduleId?: string; dosage?: number }
+export interface LiveHardwareSnapshot {
+  timestamp: number
+  heartbeat_timeout_sec: number
+  devices: Partial<Record<DeviceId, { connection: 'online' | 'offline'; last_seen: number | null }>>
+  sensors: Partial<Record<SensorId, { value: number | null; at: number }>>
+  actuators: Partial<Record<'pump' | 'dispenser', { status: string; at: number }>>
+}
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>
   samples: SensorSample[]; snapshots: Snapshot[]; analyses: AnalysisResult[]; alerts: Alert[]; records: HistoryRecord[]
   weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
+  liveHardware?: LiveHardwareSnapshot | null
   pump: ActuatorRun | null; dispenser: ActuatorRun | null; lastWatering: number | null; lastFertilizing: number | null
   fertilizerRuns: Record<string, number>; emergency: boolean; lastSensorTick: number; lastCameraTick: number; rainHold: boolean
 }

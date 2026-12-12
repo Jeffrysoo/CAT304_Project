@@ -11,11 +11,14 @@ import json
 import os
 from pathlib import Path
 import time
+from typing import Literal
+import uuid
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel, Field
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
@@ -33,8 +36,49 @@ MODEL_CONFIG_PATH = Path(
 DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
 MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024)
 INPUT_SIZE = (224, 224)
+HEARTBEAT_TIMEOUT_SEC = float(os.getenv("HEARTBEAT_TIMEOUT_SEC", "30"))
+
+DEVICE_IDS = (
+    "controller",
+    "camera",
+    "soil",
+    "climate",
+    "light",
+    "ph",
+    "reservoir",
+    "pump",
+    "dispenser",
+)
+SENSOR_TO_DEVICE = {
+    "moisture": "soil",
+    "temperature": "climate",
+    "humidity": "climate",
+    "light": "light",
+    "ph": "ph",
+    "reservoir": "reservoir",
+}
 
 state: dict = {}
+hardware: dict = {
+    "last_seen": {},
+    "sensors": {},
+    "actuators": {},
+    "commands": [],
+}
+
+
+class TelemetryPayload(BaseModel):
+    device_id: str = "controller"
+    devices_online: list[str] = Field(default_factory=list)
+    sensors: dict[str, float | None] = Field(default_factory=dict)
+    actuators: dict[str, str] = Field(default_factory=dict)
+
+
+class CommandRequest(BaseModel):
+    actuator: Literal["pump", "dispenser"]
+    action: Literal["start", "stop"]
+    duration_sec: int | None = None
+    dosage_ml: float | None = None
 
 
 def pretty_label(raw: str) -> dict:
@@ -225,3 +269,91 @@ def predict(
             "or lower the threshold to inspect."
         ),
     }
+
+
+@app.post("/telemetry")
+def post_telemetry(payload: TelemetryPayload):
+    now_ms = int(time.time() * 1000)
+    last_seen = hardware["last_seen"]
+
+    if payload.device_id in DEVICE_IDS:
+        last_seen[payload.device_id] = now_ms
+    for dev_id in payload.devices_online:
+        if dev_id in DEVICE_IDS:
+            last_seen[dev_id] = now_ms
+
+    for sensor_id, value in payload.sensors.items():
+        if sensor_id not in SENSOR_TO_DEVICE:
+            continue
+        hardware["sensors"][sensor_id] = {"value": value, "at": now_ms}
+        last_seen[SENSOR_TO_DEVICE[sensor_id]] = now_ms
+
+    for actuator_id, status in payload.actuators.items():
+        if actuator_id in ("pump", "dispenser"):
+            hardware["actuators"][actuator_id] = {"status": status, "at": now_ms}
+            last_seen[actuator_id] = now_ms
+
+    return {
+        "status": "ok",
+        "timestamp": now_ms,
+        "pending_commands": len(hardware["commands"]),
+    }
+
+
+@app.get("/telemetry")
+def get_telemetry():
+    now_ms = int(time.time() * 1000)
+    timeout_ms = HEARTBEAT_TIMEOUT_SEC * 1000
+    last_seen = hardware["last_seen"]
+
+    controller_seen = last_seen.get("controller")
+    controller_online = controller_seen is not None and (now_ms - controller_seen) <= timeout_ms
+
+    devices = {}
+    for dev_id in DEVICE_IDS:
+        seen = last_seen.get(dev_id)
+        alive = seen is not None and (now_ms - seen) <= timeout_ms
+        if dev_id not in ("controller", "camera"):
+            alive = alive and controller_online
+        devices[dev_id] = {
+            "connection": "online" if alive else "offline",
+            "last_seen": seen,
+        }
+
+    return {
+        "timestamp": now_ms,
+        "heartbeat_timeout_sec": HEARTBEAT_TIMEOUT_SEC,
+        "devices": devices,
+        "sensors": hardware["sensors"],
+        "actuators": hardware["actuators"],
+    }
+
+
+@app.post("/commands")
+def post_command(req: CommandRequest):
+    now_ms = int(time.time() * 1000)
+    cmd = {
+        "id": str(uuid.uuid4()),
+        "actuator": req.actuator,
+        "action": req.action,
+        "duration_sec": req.duration_sec,
+        "dosage_ml": req.dosage_ml,
+        "requested_at": now_ms,
+    }
+    hardware["commands"].append(cmd)
+    return {"status": "queued", "command": cmd}
+
+
+@app.get("/commands")
+def get_commands(peek: bool = Query(default=False)):
+    cmds = list(hardware["commands"])
+    if not peek:
+        hardware["commands"].clear()
+    return {"commands": cmds}
+
+
+@app.post("/camera/heartbeat")
+def camera_heartbeat():
+    now_ms = int(time.time() * 1000)
+    hardware["last_seen"]["camera"] = now_ms
+    return {"status": "ok", "timestamp": now_ms}

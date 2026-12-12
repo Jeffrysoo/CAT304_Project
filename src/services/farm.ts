@@ -71,7 +71,7 @@ export function createFarm(now: number): FarmState {
 
 export function restartFarm(state: FarmState, now: number) {
   const stopped = stopWatering(state, now, 'System restarted with pump off').state
-  let restarted = stopFertilizing(stopped, now, 'System restarted with dispenser off.').state
+  let restarted: FarmState = { ...stopFertilizing(stopped, now, 'System restarted with dispenser off.').state, liveHardware: null }
   const existingIds = new Set(restarted.analyses.map(result => result.id))
   const existingSeed = restarted.analyses.find(result => result.id === 'seed-disease')
   const anchor = existingSeed ? Math.min(now, existingSeed.at + 26 * MINUTE) : now

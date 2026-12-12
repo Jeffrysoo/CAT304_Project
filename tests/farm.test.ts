@@ -4,6 +4,7 @@ import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { cameraOnline, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
+import { applyLiveHardware } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -294,4 +295,34 @@ test('Live Mode reports unconnected devices and sensors as offline/unavailable a
   const restored = changeSettings(edited, { ...edited.settings, demo: true }, start + 3000)
   assert.equal(deviceConnection(restored, 'controller'), 'online')
   assert.equal(cameraOnline(restored), true)
+})
+
+test('applyLiveHardware updates device connections and sensor readings in Live Mode', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start + 1000)
+  assert.equal(deviceConnection(live, 'controller'), 'offline')
+
+  const connected = applyLiveHardware(live, {
+    timestamp: start + 2000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 2000 },
+      soil: { connection: 'online', last_seen: start + 2000 },
+      pump: { connection: 'online', last_seen: start + 2000 },
+    },
+    sensors: {
+      moisture: { value: 38.5, at: start + 2000 },
+    },
+    actuators: {},
+  }, start + 2000)
+
+  assert.equal(deviceConnection(connected, 'controller'), 'online')
+  assert.equal(deviceConnection(connected, 'soil'), 'online')
+  assert.equal(deviceConnection(connected, 'pump'), 'online')
+  assert.equal(deviceConnection(connected, 'camera'), 'offline')
+  assert.equal(getReading(connected, 'moisture', start + 2000), 38.5)
+
+  const disconnected = applyLiveHardware(connected, null, start + 3000)
+  assert.equal(deviceConnection(disconnected, 'controller'), 'offline')
+  assert.equal(deviceConnection(disconnected, 'soil'), 'offline')
 })
