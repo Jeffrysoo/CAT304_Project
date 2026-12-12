@@ -25,7 +25,7 @@ APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
 
 MODEL_PATH = Path(
-    os.getenv("MODEL_PATH", DEFAULT_MODEL_DIR / "plant_disease_mobilenetv2.keras")
+    os.getenv("MODEL_PATH", DEFAULT_MODEL_DIR / "harvestguard_mobilenetv2_field.keras")
 )
 CLASS_NAMES_PATH = Path(
     os.getenv("CLASS_NAMES_PATH", DEFAULT_MODEL_DIR / "class_names.json")
@@ -107,6 +107,7 @@ def pretty_label(raw: str) -> dict:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     import keras
+    import tensorflow as tf
 
     if not MODEL_PATH.exists():
         raise RuntimeError(f"Model file not found: {MODEL_PATH}")
@@ -133,6 +134,7 @@ async def lifespan(app: FastAPI):
         )
 
     state["model"] = model
+    state["tf"] = tf
     state["labels"] = [pretty_label(n) for n in class_names]
     state["config"] = model_config
     state["input_size"] = input_size
@@ -191,8 +193,17 @@ def load_image(
         raise HTTPException(status_code=400, detail="File is not a valid image.")
 
     orig_size = img.size  # (width, height)
-    if resize_method == "resize_with_pad":
-        # Match tf.image.resize_with_pad: preserve aspect ratio and pad with zeros.
+    if resize_method in ("tf.image.resize_with_pad", "resize_with_pad"):
+        # Match tf.image.resize_with_pad(bilinear) used in field training.
+        tf_mod = state.get("tf")
+        if tf_mod is not None:
+            resized_arr = tf_mod.image.resize_with_pad(
+                np.asarray(img, dtype="float32"),
+                input_size[0],
+                input_size[1],
+                method="bilinear",
+            ).numpy()
+            return resized_arr[None, ...], orig_size
         resized = ImageOps.pad(img, input_size, method=Image.BILINEAR, color=(0, 0, 0))
     elif resize_method == "center_crop":
         resized = ImageOps.fit(img, input_size, method=Image.Resampling.BILINEAR)
@@ -215,9 +226,11 @@ def root():
 @app.get("/health")
 def health():
     loaded = "model" in state
+    cfg = state.get("config", {})
+    model_name = cfg.get("model") or cfg.get("model_name") or "MobileNetV2"
     return {
         "status": "ok" if loaded else "loading",
-        "model_name": state.get("config", {}).get("model_name", "MobileNetV2"),
+        "model_name": model_name,
         "input_size": list(state.get("input_size", INPUT_SIZE)),
         "classes": len(state.get("labels", [])),
         "confidence_threshold": DEFAULT_CONF_THRESHOLD,
@@ -285,11 +298,13 @@ def predict(
         raise HTTPException(status_code=503, detail="Model is still loading.")
 
     input_size = state["input_size"]
-    resize_method = state.get("config", {}).get("resize_method", "resize")
+    resize_method = state.get("config", {}).get("resize_method", "tf.image.resize_with_pad")
     tensor, (orig_w, orig_h) = load_image(read_upload(file), input_size, resize_method=resize_method)
 
     t0 = time.perf_counter()
-    probs = state["model"].predict(tensor, verbose=0)[0]
+    # 2x Test-Time Augmentation (original + horizontal flip) to stabilize field predictions.
+    batch = np.concatenate([tensor, tensor[:, :, ::-1, :]], axis=0)
+    probs = state["model"].predict(batch, verbose=0).mean(axis=0)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
     labels = state["labels"]
@@ -300,6 +315,8 @@ def predict(
     ]
 
     best = top_predictions[0]
+    second_conf = top_predictions[1]["confidence"] if len(top_predictions) > 1 else 0.0
+    margin = round(best["confidence"] - second_conf, 4)
     accepted = best["confidence"] >= threshold
 
     return {
@@ -309,6 +326,7 @@ def predict(
         "top_candidate": best,
         "top_k": top_predictions,
         "confidence_threshold": threshold,
+        "confidence_margin": margin,
         "inference_ms": elapsed_ms,
         "image_info": {
             "width": orig_w,

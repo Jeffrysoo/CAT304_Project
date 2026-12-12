@@ -5,6 +5,11 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  server: {
+    watch: {
+      ignored: ['**/backend/**'],
+    },
+  },
   build: {
     rollupOptions: {
       output: {
