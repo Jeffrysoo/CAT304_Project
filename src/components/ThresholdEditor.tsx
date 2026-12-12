@@ -22,7 +22,7 @@ export function ThresholdEditor({ ids }: { ids: readonly SensorId[] }) {
       }
       next[id] = { min, max }
     }
-    change((farm, at) => changeSettings(farm, { ...farm.settings, thresholds: next }, at), 'Demo targets saved.')
+    change((farm, at) => changeSettings(farm, { ...farm.settings, thresholds: next }, at), 'Target ranges saved.')
   }
   return <form className="form-stack" onSubmit={submit}>
     {ids.map(id => {

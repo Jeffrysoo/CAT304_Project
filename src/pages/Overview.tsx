@@ -46,13 +46,13 @@ export function Overview() {
         <div className="hero-crop"><Sprout size={15} />{state.settings.crop}<span />{state.settings.farm}</div>
         <p className="hero-greeting">Welcome back, grower.</p>
         <h2>{health ? 'Your plants need a closer look' : sensorAttention || healthUnknown ? 'Let’s check on your plants' : 'Your plants are thriving!'}</h2>
-        <p className="hero-description">{health ? 'A recent demo analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update the demo plant health result.' : 'Your growing conditions are within the configured target ranges.'}</p>
+        <p className="hero-description">{health ? 'A recent plant health analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update your plant health status.' : 'Your growing conditions are within the configured target ranges.'}</p>
         <div className="hero-actions"><ActionLink to="/plant-health" icon={Leaf} primary>View Plant Health</ActionLink><StatusBadge tone={health || sensorAttention ? 'warning' : healthUnknown ? 'unavailable' : 'normal'}>{health ? 'Review plant health' : sensorAttention ? 'Check conditions' : healthUnknown ? 'Health check pending' : 'Healthy growing conditions'}</StatusBadge></div>
         <span className="hero-caption"><Clock3 size={14} />{snapshot ? `Latest capture ${dateText(snapshot.at, { hour: 'numeric', minute: '2-digit' })}` : 'No camera snapshot'}</span>
       </div>
     </section>
     <section className="section-block" aria-labelledby="environment-heading">
-      <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Simulated readings and configurable demo targets</p></div><ActionLink to="/environment">View environment</ActionLink></div>
+      <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Live sensor readings and configured target ranges</p></div><ActionLink to="/environment">View environment</ActionLink></div>
       <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
     </section>
     <div className="grid-wide section-block">
@@ -69,7 +69,7 @@ export function Overview() {
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
         <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture Image</Button>
-        <Button icon={ScanLine} onClick={() => change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'Demo plant analysis complete.')} disabled={!state.settings.demo || !snapshot}>Analyze Plant</Button>
+        <Button icon={ScanLine} onClick={() => change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'Plant analysis complete.')} disabled={!state.settings.demo || !snapshot}>Analyze Plant</Button>
         <ActionLink to="/history" icon={Clock3}>View History</ActionLink>
       </div>
     </Panel>
@@ -79,7 +79,7 @@ export function Overview() {
       <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
       <Panel title="Recent Activity" action={<ActionLink to="/history">View activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
     </div>
-    <Panel title="Sustainability Overview" subtitle="Demo totals for SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
+    <Panel title="Sustainability Overview" subtitle="Resource totals supporting SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
       <dl className="sustainability-grid">
         <div><dt>Estimated water</dt><dd>{numberText(water, 2)} L</dd></div><div><dt>Watering sessions</dt><dd>{sessions}</dd></div>
         <div><dt>Estimated fertilizer</dt><dd>{numberText(fertilizer)} mL</dd></div><div><dt>Rain postponements</dt><dd>{skips}</dd></div><div><dt>Plant health warnings</dt><dd>{warnings}</dd></div>

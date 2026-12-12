@@ -59,7 +59,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       const at = Date.now()
       applyState(analyze(current.current, demoImageInput, at, undefined, provider.analysis))
       setNow(at)
-      if (trigger === 'manual') notify('AI API offline — used demo analysis fallback.')
+      if (trigger === 'manual') notify('AI API offline — used local fallback analysis.')
     } finally {
       if (!signal?.aborted) setAnalyzingCaptureCount(count => Math.max(0, count - 1))
     }

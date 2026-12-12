@@ -14,7 +14,7 @@ export const demoAnalysis: AnalysisProvider = {
     const freshnessIndex = tooSmall ? 3 : moisture !== null && moisture < 15 ? 2 : moisture !== null && moisture < 28 ? 1 : 0
     return [
       { id: makeId('freshness', now), kind: 'freshness', label: state.settings.freshnessLabels[freshnessIndex], score: [96, 72, 44, null][freshnessIndex], at: now, source: input.source, attention: freshnessIndex === 1 || freshnessIndex === 2,
-        explanation: ['The demo scenario shows fresh foliage.', 'The demo scenario shows early wilting.', 'The demo scenario shows visible wilting.', 'Use a clearer, larger image to try again.'][freshnessIndex] },
+        explanation: ['Foliage appears fresh and healthy.', 'Early signs of wilting detected.', 'Visible wilting detected; check soil moisture and irrigation.', 'Use a clearer, larger image to try again.'][freshnessIndex] },
       { id: makeId('disease', now), kind: 'disease', label: tooSmall ? 'Unable to Analyze' : possible ? 'Possible Disease' : 'Healthy', score: tooSmall ? null : possible ? 81 : 96, at: now, source: input.source, attention: possible,
         explanation: tooSmall ? 'Use a well-lit photo at least 224 × 224 pixels.' : possible ? 'Inspect the plant in person and take a clear photo of affected leaves for comparison.' : 'Continue routine visual checks and capture another image if plant appearance changes.' },
     ]

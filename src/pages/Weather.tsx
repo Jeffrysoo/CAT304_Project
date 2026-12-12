@@ -15,7 +15,7 @@ export function Weather() {
   const Icon = forecast ? weatherIcons[forecast.condition] : Cloud
   const units = state.settings.units
   return <>
-    <PageHeading title="Weather" description="Plan around local conditions and the simulated rain forecast." action={
+    <PageHeading title="Weather" description="Plan irrigation around local weather conditions and rain forecasts." action={
       <label className="farm-select weather-location"><MapPin size={18} /><span className="sr-only">Forecast location</span><select value={state.settings.location} onChange={event => {
         const location = event.target.value
         change((farm, at) => changeSettings(farm, { ...farm.settings, location }, at), 'Weather location updated.')
@@ -23,7 +23,7 @@ export function Weather() {
     } />
     <section className="weather-hero">
       <div><p><MapPin size={17} />{state.settings.location}</p><h2>{forecast ? temperature(forecast.temperature, units) : '—'}</h2><strong>{forecast?.condition ?? 'Forecast unavailable'}</strong><span>{forecast ? `Updated ${dateText(forecast.updatedAt)} MYT` : 'No forecast data available'}</span></div>
-      <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{outdated ? 'Outdated demo forecast' : forecast ? 'Simulated forecast' : 'Unavailable'}</StatusBadge>
+      <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{outdated ? 'Outdated forecast' : forecast ? 'Forecast active' : 'Unavailable'}</StatusBadge>
     </section>
     <div className="grid-two section-block">
       <Panel title="Current Conditions">{forecast ? <dl className="weather-metrics">

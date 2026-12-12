@@ -24,11 +24,11 @@ export function Automation() {
   const fertilizerDecision = decision('dispenser')
   const irrigationHistory = state.records.filter(record => record.type === 'watering' || record.type === 'rain-skip').slice(0, 5)
   return <>
-    <PageHeading title="Automation" description="Manage simulated watering and fertilizer schedules with shared safety controls." />
-    <section className={`safety-banner ${state.emergency ? 'safety-banner--active' : ''}`}><span className="soft-icon">{state.emergency ? <ShieldAlert /> : <ShieldCheck />}</span><div><h2>{state.emergency ? 'Emergency Stop Active' : 'Actuator Safety'}</h2><p>{state.emergency ? 'New actuator starts are blocked until you clear the stop.' : 'Stop both simulated actuators at any time.'}</p></div>
-      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} onClick={() => change((farm, at) => setEmergency(farm, !farm.emergency, at), state.emergency ? 'Emergency stop cleared.' : 'Emergency stop activated in the simulation.')}>{state.emergency ? 'Clear emergency stop' : 'Emergency stop'}</Button></section>
+    <PageHeading title="Automation" description="Manage watering and fertilizer schedules with built-in safety controls." />
+    <section className={`safety-banner ${state.emergency ? 'safety-banner--active' : ''}`}><span className="soft-icon">{state.emergency ? <ShieldAlert /> : <ShieldCheck />}</span><div><h2>{state.emergency ? 'Emergency Stop Active' : 'Actuator Safety'}</h2><p>{state.emergency ? 'New actuator starts are blocked until you clear the stop.' : 'Stop the pump and fertilizer dispenser at any time.'}</p></div>
+      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} onClick={() => change((farm, at) => setEmergency(farm, !farm.emergency, at), state.emergency ? 'Emergency stop cleared.' : 'Emergency stop activated.')}>{state.emergency ? 'Clear emergency stop' : 'Emergency stop'}</Button></section>
     <div className="grid-two section-block">
-      <AutomationControl name="Irrigation Control" description="Water pump · Simulated" status={pump}>
+      <AutomationControl name="Irrigation Control" description="Water pump" status={pump}>
         <IrrigationToggle />
         <div className="decision-box"><strong>Current decision</strong><p>{irrigationDecision(state, now)}</p></div>
         <WaterLevelIndicator value={getReading(state, 'reservoir', now)} />
@@ -36,10 +36,10 @@ export function Automation() {
         <div className="button-row"><Button icon={Droplets} variant="primary" disabled={!pumpDecision.allowed} onClick={() => setPending('pump')}>Water Now</Button><Button icon={CircleStop} onClick={() => execute('pump', 'stop')}>Stop Watering</Button></div>
         {!pumpDecision.allowed && pump !== 'Watering' && <p className="muted">{pumpDecision.message}</p>}
       </AutomationControl>
-      <AutomationControl name="Fertilizer Control" description="Fertilizer dispenser · Simulated" status={dispenser}>
+      <AutomationControl name="Fertilizer Control" description="Fertilizer dispenser" status={dispenser}>
         <dl className="key-values">
           <div><dt>Automatic scheduling</dt><dd><StatusBadge tone={state.settings.fertilizer.enabled ? 'normal' : 'unavailable'}>{state.settings.fertilizer.enabled ? 'Enabled' : 'Paused'}</StatusBadge></dd></div>
-          <div><dt>Demo dosage</dt><dd>{state.settings.fertilizer.dosage} mL</dd></div>
+          <div><dt>Configured dosage</dt><dd>{state.settings.fertilizer.dosage} mL</dd></div>
           <div><dt>Last fertilization</dt><dd>{dateText(state.lastFertilizing)}</dd></div>
           <div><dt>Next scheduled fertilization</dt><dd>{nextFertilizer ? dateText(nextFertilizer.at) : 'No session scheduled'}</dd></div>
         </dl>
@@ -48,8 +48,8 @@ export function Automation() {
       </AutomationControl>
     </div>
     <div className="grid-two section-block">
-      <Panel title="Irrigation Rules" subtitle="Configurable demo settings"><IrrigationEditor /></Panel>
-      <Panel title="Fertilization Schedules" subtitle="Configurable demo dosage and frequency"><ScheduleEditor /></Panel>
+      <Panel title="Irrigation Rules" subtitle="Configure automatic watering thresholds and limits"><IrrigationEditor /></Panel>
+      <Panel title="Fertilization Schedules" subtitle="Configure fertilizer dosage and schedule frequency"><ScheduleEditor /></Panel>
     </div>
     <Panel title="Previous Watering Activity" className="section-block"><AutomationHistory items={irrigationHistory.map(item => ({ id: item.id, title: item.description, when: dateText(item.at) + ' · ' + item.source }))} /></Panel>
     {pending && <ManualConfirmation actuator={pending} close={() => setPending(null)} start={() => execute(pending, 'start')} />}

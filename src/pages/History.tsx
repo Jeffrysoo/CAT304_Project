@@ -66,7 +66,7 @@ export function History() {
     notify(`${numberText(records.length)} records exported.`)
   }
   return <>
-    <PageHeading title="Farm History" description="Review trends and export a record of simulated farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
+    <PageHeading title="Farm History" description="Review trends and export a complete record of farm activity." action={<Button icon={Download} variant="primary" disabled={records.length === 0} onClick={exportRecords}>Export CSV</Button>} />
     <Panel title="Historical Analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
       <div className="filter-line form-grid">
         <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>

@@ -64,7 +64,7 @@ export function ConfirmationDialog({ title, description, confirmLabel, danger, o
 }
 
 export function ActivityTimeline({ records }: { records: HistoryRecord[] }) {
-  if (records.length === 0) return <EmptyState title="No activity yet" detail="Farm events will appear here as the demo runs." />
+  if (records.length === 0) return <EmptyState title="No activity yet" detail="Farm events will appear here as activity is recorded." />
   return <ol className="timeline">{records.map(row => <li key={row.id}><span className="timeline-node" /><div><strong>{row.description}</strong><small>{row.source} · {dateText(row.at)}</small></div></li>)}</ol>
 }
 

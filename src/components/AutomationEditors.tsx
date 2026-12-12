@@ -51,7 +51,7 @@ export function ScheduleEditor() {
   const saveDosage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const dosage = Number(new FormData(event.currentTarget).get('dosage'))
-    change((farm, at) => changeSettings(farm, { ...farm.settings, fertilizer: { ...farm.settings.fertilizer, dosage } }, at), 'Demo dosage saved.')
+    change((farm, at) => changeSettings(farm, { ...farm.settings, fertilizer: { ...farm.settings.fertilizer, dosage } }, at), 'Fertilizer dosage saved.')
   }
   const addSchedule = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -71,8 +71,8 @@ export function ScheduleEditor() {
     ...farm.settings, fertilizer: { ...farm.settings.fertilizer, schedules: farm.settings.fertilizer.schedules.filter(item => item.id !== id) },
   }, at), 'Schedule removed.')
   return <div className="form-stack">
-    <Toggle label="Automatic fertilization" detail="Dispense the demo dosage on enabled schedules." checked={settings.enabled} onChange={enabled => change((farm, at) => changeSettings(farm, { ...farm.settings, fertilizer: { ...farm.settings.fertilizer, enabled } }, at), enabled ? 'Automatic fertilization enabled.' : 'Automatic fertilization paused.')} />
-    <form className="form-inline" onSubmit={saveDosage}><label>Demo dosage (mL)<input name="dosage" type="number" min="1" max="100" step="0.5" defaultValue={settings.dosage} required /></label><Button type="submit" icon={Save}>Save dosage</Button></form>
+    <Toggle label="Automatic fertilization" detail="Dispense the configured dosage on enabled schedules." checked={settings.enabled} onChange={enabled => change((farm, at) => changeSettings(farm, { ...farm.settings, fertilizer: { ...farm.settings.fertilizer, enabled } }, at), enabled ? 'Automatic fertilization enabled.' : 'Automatic fertilization paused.')} />
+    <form className="form-inline" onSubmit={saveDosage}><label>Dosage (mL)<input name="dosage" type="number" min="1" max="100" step="0.5" defaultValue={settings.dosage} required /></label><Button type="submit" icon={Save}>Save dosage</Button></form>
     <section><h3 className="subheading">Fertilization Schedules</h3>
       {settings.schedules.length ? <ul className="result-history">{settings.schedules.map(schedule => <li key={schedule.id}><div><strong>Every {schedule.everyDays} {schedule.everyDays === 1 ? 'day' : 'days'}</strong><small>Starts {dateText(schedule.start)} MYT</small></div><button className="icon-button" aria-label={`Remove schedule starting ${dateText(schedule.start)}`} onClick={() => removeSchedule(schedule.id)}><Trash2 size={17} /></button></li>)}</ul> : <p className="muted">No fertilizer schedules configured.</p>}
     </section>

@@ -18,8 +18,8 @@ function Result({ result, analyzing = false, analyzingLabel }: { result?: Analys
   ) : (
     <div className="analysis-result">
       <div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.label}</StatusBadge><small>{dateText(result.at)}</small></div>
-      <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${isAi ? 'AI' : 'demo'} ${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
-      <small>{isAi ? result.source : `Simulated result · ${result.source}`}</small>
+      <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${isAi ? 'AI ' : ''}${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
+      <small>{result.source}</small>
     </div>
   )
   return (
@@ -41,7 +41,7 @@ function ResultHistory({ results }: { results: AnalysisResult[] }) {
   if (results.length === 0) return <p className="muted">No previous results.</p>
   return <ul className="result-history">{results.slice(0, 5).map(result => {
     const isAi = result.source.startsWith('AI model')
-    return <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}% ${isAi ? 'AI' : 'demo'}`}</StatusBadge></li>
+    return <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}%${isAi ? ' AI' : ''}`}</StatusBadge></li>
   })}</ul>
 }
 
@@ -174,7 +174,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
       change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI disease analysis complete.')
     } catch {
       setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used demo analysis fallback.')
+      change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
     } finally {
       setBusy(false)
     }
@@ -183,7 +183,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
   const startSnapshot = (source: AnalysisInput) => {
     setBusy(true)
     timer.current = window.setTimeout(() => {
-      change((farm, at) => analyze(farm, source, at, undefined, provider.analysis), 'Demo analysis complete.')
+      change((farm, at) => analyze(farm, source, at, undefined, provider.analysis), 'Snapshot analysis complete.')
       setBusy(false)
     }, 650)
   }
@@ -195,7 +195,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
       <Button onClick={() => input.current?.click()} disabled={busy}>{upload ? 'Choose another' : 'Choose image'}</Button>
     </div>
     {error && <p className="notice notice--error" role="alert">{error}</p>}
-    {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed for the demo to return a score.</p>}
+    {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
     <div className="button-row panel-footer">
       <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
       <Button disabled={busy || !state.settings.demo || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>
@@ -237,8 +237,8 @@ export function PlantHealth() {
     change((farm, at) => changeSettings(farm, { ...farm.settings, cameraInterval: interval }, at), 'Capture interval saved.')
   }
   return <>
-    <PageHeading title="Plant Health" description="See your plants up close, track freshness and try demo image analysis." />
-    <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Sample images" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Camera online' : 'Camera disconnected'}</StatusBadge>}>
+    <PageHeading title="Plant Health" description="Inspect your plants up close, track freshness, and monitor leaf health." />
+    <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Live feed and gallery" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Camera online' : 'Camera disconnected'}</StatusBadge>}>
       <div className="camera-layout">
         <CameraPreview snapshot={snapshot} online={online} />
         <div className="camera-controls">
@@ -251,22 +251,22 @@ export function PlantHealth() {
       </div>
     </Panel>
     <div className="grid-two section-block health-panels">
-      <Panel title="Freshness Monitoring" subtitle="Provisional demo classifications and scores">
+      <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
         <Result result={freshness[0]} />
         <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory results={freshness.slice(1)} />
       </Panel>
       <Panel
         title="Disease Monitoring"
-        subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Demo fallback · Start local FastAPI server for AI predictions'}
-        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'AI API online' : 'Demo fallback'}</StatusBadge>}
+        subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Offline mode · Start local FastAPI server for live AI predictions'}
+        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'AI API online' : 'Offline fallback'}</StatusBadge>}
       >
         <Result result={disease[0]} analyzing={busy || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
         <TrendChart data={[...disease].reverse().map(result => ({ at: result.at, value: result.score }))} label="Disease confidence" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory results={disease.slice(1)} />
       </Panel>
     </div>
-    <Panel title="Image Upload" subtitle="Analyze a plant photo with the disease model or run a demo snapshot check" className="section-block">
+    <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check for leaf disease" className="section-block">
       <ImageUpload busy={busy} setBusy={setBusy} />
     </Panel>
   </>

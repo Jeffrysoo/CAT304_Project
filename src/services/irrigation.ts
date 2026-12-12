@@ -16,7 +16,7 @@ const command = (now: number, source: AutomationCommand['source']): AutomationCo
   ({ actuator: 'pump', action: 'start', source, requestedAt: now })
 
 export function irrigationDecision(state: FarmState, now: number) {
-  if (state.pump) return 'A simulated watering session is running.'
+  if (state.pump) return 'A watering session is currently running.'
   const decision = validateSafety(state, command(now, 'automatic'))
   if (!decision.allowed && !['cooldown', 'weather', 'rain', 'moisture', 'active'].includes(decision.code)) return decision.message
   if (!state.settings.irrigation.enabled) return 'Automatic irrigation is off. Manual watering is available when safety checks pass.'
@@ -29,14 +29,14 @@ export function startWatering(state: FarmState, now: number, source: AutomationC
   const duration = clamp(state.settings.irrigation.runtime, 1, MAX_RUNTIME_SECONDS)
   const updated: FarmState = { ...state, pump: { startedAt: now, endsAt: now + duration * 1000, updatedAt: now, source, amount: 0 } }
   return {
-    state: record(updated, { at: now, type: 'watering', value: 'Started', status: 'Running', source: source === 'manual' ? 'Manual control' : 'Automation', description: `${source === 'manual' ? 'Manual' : 'Automatic'} demo watering started.` }),
-    message: 'Simulated watering started.', ok: true,
+    state: record(updated, { at: now, type: 'watering', value: 'Started', status: 'Running', source: source === 'manual' ? 'Manual control' : 'Automation', description: `${source === 'manual' ? 'Manual' : 'Automatic'} watering started.` }),
+    message: 'Watering started.', ok: true,
   }
 }
 
 export function stopWatering(state: FarmState, now: number, reason = 'Manual stop', userInitiated = false): Outcome {
   const available = actuatorAvailable(state, 'pump')
-  const message = available ? 'Simulated pump is off.' : 'Simulation stopped. Pump status is unavailable while the connection is down.'
+  const message = available ? 'Water pump is off.' : 'Watering stopped. Pump status is unavailable while the connection is down.'
   if (!state.pump) {
     const updated = userInitiated ? record(state, { at: now, type: 'watering', value: 'Stop requested', status: available ? 'Already idle' : 'Unavailable', source: 'Manual control', description: message }) : state
     return { state: updated, message, ok: true }
@@ -96,7 +96,7 @@ function rainHoldContinues(state: FarmState, now: number) {
 
 function countRainHold(state: FarmState, now: number) {
   if (state.rainHold) return state
-  const updated = record({ ...state, rainHold: true }, { at: now, type: 'rain-skip', value: 1, status: 'Postponed', source: 'Automation', description: 'A simulated watering opportunity was postponed due to expected rain.' })
+  const updated = record({ ...state, rainHold: true }, { at: now, type: 'rain-skip', value: 1, status: 'Postponed', source: 'Automation', description: 'Scheduled watering was postponed due to expected rain.' })
   return addAlert(updated, { category: 'Irrigation', title: 'Watering postponed for rain', description: 'Expected rain interrupted automatic watering plans.', severity: 'info', at: now, route: '/weather' })
 }
 

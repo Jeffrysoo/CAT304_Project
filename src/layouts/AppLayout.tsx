@@ -41,8 +41,8 @@ export function AppLayout() {
         {pages.map(({ to, title, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'}><Icon size={19} strokeWidth={1.75} /><span>{title}</span>{to === '/alerts' && unread > 0 && <span className="nav-count">{unread}</span>}</NavLink>)}
       </nav>
       <div className="sidebar-bottom">
-        <Link to="/devices" className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{online ? 'System online' : 'Controller unavailable'}</strong><small>Simulated devices</small></span><span className={`connection-dot ${online ? '' : 'is-offline'}`} /></Link>
-        <Link to="/settings" className="side-profile"><span className="avatar">DF</span><span><strong>Demo Farmer</strong><small>Farm workspace</small></span><ChevronsUpDown size={16} aria-hidden="true" /></Link>
+        <Link to="/devices" className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{online ? 'System online' : 'Controller unavailable'}</strong><small>Connected devices</small></span><span className={`connection-dot ${online ? '' : 'is-offline'}`} /></Link>
+        <Link to="/settings" className="side-profile"><span className="avatar">FM</span><span><strong>Farm Manager</strong><small>Farm workspace</small></span><ChevronsUpDown size={16} aria-hidden="true" /></Link>
       </div>
     </aside>
     <div className="main-shell">
@@ -51,7 +51,7 @@ export function AppLayout() {
         <div className="topbar-actions">
           <Link to="/settings#demo" className={`demo-indicator ${!state.settings.demo ? 'demo-indicator--paused' : ''}`}><FlaskConical size={15} /> <span>{state.settings.demo ? 'Demo Mode' : 'Demo Paused'}</span></Link>
           <Link to="/alerts" className="icon-button notification-button" aria-label={`Alerts, ${unread} unread`}><Bell size={20} strokeWidth={1.8} />{unread > 0 && <span>{unread > 99 ? '99+' : unread}</span>}</Link>
-          <Link className="avatar topbar-avatar" to="/settings" aria-label="Demo Farmer settings">DF</Link>
+          <Link className="avatar topbar-avatar" to="/settings" aria-label="Farm Manager settings">FM</Link>
         </div>
       </header>
       <main className="main-content" id="main-content" tabIndex={-1}>

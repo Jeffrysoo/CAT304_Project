@@ -18,9 +18,9 @@ export function actuatorState(state: FarmState, actuator: AutomationCommand['act
 export function validateSafety(state: FarmState, command: AutomationCommand, ongoing = false): SafetyDecision {
   const { actuator, source, requestedAt: now } = command
   if (command.action === 'stop') return ready
-  if (!state.settings.demo) return blocked('demo', 'Enable Demo Mode to run simulated controls.')
+  if (!state.settings.demo) return blocked('demo', 'Enable Demo Mode in Settings to run controls.')
   if (state.emergency) return blocked('emergency', 'Emergency stop is active. Clear it before starting equipment.')
-  if (!actuatorAvailable(state, actuator)) return blocked('hardware', `The simulated ${actuator === 'pump' ? 'pump' : 'dispenser'} or controller is disconnected.`)
+  if (!actuatorAvailable(state, actuator)) return blocked('hardware', `The ${actuator === 'pump' ? 'water pump' : 'fertilizer dispenser'} or controller is disconnected.`)
   if (!ongoing && (state.pump || state.dispenser)) return blocked('active', 'Wait for the current equipment cycle to finish.')
   const moisture = getReading(state, 'moisture', now)
   const reservoir = getReading(state, 'reservoir', now)

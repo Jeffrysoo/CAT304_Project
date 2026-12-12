@@ -48,7 +48,7 @@ export function Settings() {
       notify('Enter four different freshness labels.', false)
       return
     }
-    change((farm, at) => changeSettings(farm, { ...farm.settings, freshnessLabels: labels as FarmSettings['freshnessLabels'] }, at), 'Demo freshness labels saved.')
+    change((farm, at) => changeSettings(farm, { ...farm.settings, freshnessLabels: labels as FarmSettings['freshnessLabels'] }, at), 'Freshness labels saved.')
   }
   const togglePreference = (key: 'events' | 'warnings', checked: boolean) => change((farm, at) => changeSettings(farm, { ...farm.settings, notifications: { ...farm.settings.notifications, [key]: checked } }, at), 'Notification preference saved.')
   return <>
@@ -68,10 +68,10 @@ export function Settings() {
             <Toggle label="Activity notifications" detail="Show watering, fertilizer and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
             <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
           </Panel>
-          <Panel title="Sensor Thresholds" subtitle="Configurable demonstration targets in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
+          <Panel title="Sensor Thresholds" subtitle="Set target ranges in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
         </div>
         <div className="stack">
-          <Panel title="Reading Intervals" subtitle="The demo samples while HarvestGuard is open.">
+          <Panel title="Reading Intervals" subtitle="Set how often sensors and the camera record new data.">
             <form className="form-stack" onSubmit={saveIntervals}><div className="form-grid">
               <label>Sensor interval (seconds)<input type="number" name="readings" min="5" max="3600" step="1" defaultValue={config.readingInterval} required /></label>
               <label>Camera interval (minutes)<input type="number" name="camera" min="1" max="1440" step="1" defaultValue={config.cameraInterval} required /></label>

@@ -26,11 +26,11 @@ export function sensorAlerts(state: FarmState, now: number) {
       condition = {
         category: id === 'reservoir' && (low || status === 'critical') ? 'Low reservoir' : 'Environment',
         title: status === 'critical' ? 'Water reservoir at safety cutoff' : `${label} ${low ? 'below' : 'above'} target`,
-        description: `${numberText(value ?? 0)} ${unit} recorded. Demo target is ${target.min}–${target.max} ${unit}.`,
+        description: `${numberText(value ?? 0)} ${unit} recorded. Target range is ${target.min}–${target.max} ${unit}.`,
         severity: status, at: now, route: id === 'reservoir' ? '/automation' : '/environment',
       }
     } else if (status === 'stale' || status === 'invalid' || status === 'empty') {
-      condition = { category: 'System', title: `${label} reading ${status === 'empty' ? 'missing' : status}`, description: 'Check the sensor simulator before using this reading.', severity: 'warning', at: now, route: '/environment' }
+      condition = { category: 'System', title: `${label} reading ${status === 'empty' ? 'missing' : status}`, description: 'Check the sensor connection and calibration before relying on this reading.', severity: 'warning', at: now, route: '/environment' }
     }
     const prefix = `sensor-${id}-`
     const key = prefix + (status === 'warning' ? low ? 'low' : 'high' : status)

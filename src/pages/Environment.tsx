@@ -24,8 +24,8 @@ function SensorSimulator({ id }: { id: SensorId }) {
   }
   return <form className="form-stack" onSubmit={apply}>
     <div className="form-grid"><label>Reading mode<select value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="value">Manual reading</option><option value="auto">Automatic readings</option><option value="invalid">Invalid reading</option><option value="missing">Missing reading</option><option value="stale">Stale reading</option></select></label>
-    {mode === 'value' && <label>Demo value ({definition.unit})<input type="number" name="value" min={definition.floor} max={definition.limit} step="any" defaultValue={Number((state.sensors[id].value ?? definition.initial).toFixed(1))} required /></label>}</div>
-    <Button icon={FlaskConical} variant="primary" type="submit" disabled={!state.settings.demo}>Apply simulated reading</Button>
+    {mode === 'value' && <label>Manual value ({definition.unit})<input type="number" name="value" min={definition.floor} max={definition.limit} step="any" defaultValue={Number((state.sensors[id].value ?? definition.initial).toFixed(1))} required /></label>}</div>
+    <Button icon={FlaskConical} variant="primary" type="submit" disabled={!state.settings.demo}>Apply reading</Button>
     <p className="muted">{state.settings.demo ? 'Switch back to automatic readings to resume normal sensor drift.' : 'Enable Demo Mode in Settings to change readings.'}</p>
   </form>
 }
@@ -58,18 +58,18 @@ export function Environment() {
   const target = state.settings.thresholds[sensor]
   const connection = state.devices.controller.connection === 'online' ? state.devices[definition.device].connection : 'unavailable'
   return <>
-    <PageHeading title="Environment" description="Follow growing conditions and adjust the demonstration target ranges." />
+    <PageHeading title="Environment" description="Monitor growing conditions and adjust your target sensor ranges." />
     <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
     <div id="sensor-detail" className="section-block scroll-target">
       <Panel title={definition.label.split(' ').map(word => word === 'pH' ? 'pH' : titleCase(word)).join(' ') + ' Trends'} subtitle="Choose a sensor and time range to explore individual readings." action={<RangeSelect value={range} onChange={setRange} />}>
         <div className="filter-tabs" role="group" aria-label="Sensor chart">{sensorIds.map(id => <Button key={id} variant={sensor === id ? 'primary' : 'secondary'} aria-pressed={sensor === id} onClick={() => setSensor(id)}>{SENSORS[id].label}</Button>)}</div>
         <dl className="stat-grid">{metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <SensorChart id={sensor} data={points} range={range} units={units} />
-        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>Connection {connection}</span><span>Last reading {dateText(state.sensors[sensor].at)}</span><span>Demo target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
+        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>Connection {connection}</span><span>Last reading {dateText(state.sensors[sensor].at)}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
       </Panel>
       <div className="grid-two section-block">
-        <Panel title="Sensor Simulator" subtitle={definition.label + ' · Demo controls'} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>
-        <Panel title="Target Range" subtitle="Set demonstration thresholds in the sensor’s base unit." action={<span className="soft-icon"><Settings2 size={18} /></span>}><ThresholdEditor key={sensor} ids={[sensor]} /></Panel>
+        <Panel title="Sensor Simulator" subtitle={definition.label} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>
+        <Panel title="Target Range" subtitle="Set target thresholds in the sensor’s base unit." action={<span className="soft-icon"><Settings2 size={18} /></span>}><ThresholdEditor key={sensor} ids={[sensor]} /></Panel>
       </div>
     </div>
   </>
