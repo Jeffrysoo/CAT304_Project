@@ -1,12 +1,36 @@
 import { DAY, DEVICES, HOUR, MINUTE, SENSORS, defaultSettings, deviceIds } from '../data/farm'
-import { sensorIds, type Connection, type DeviceId, type FarmState, type Scenario, type SensorId, type SensorReading, type SensorSample, type Settings } from '../types/farm'
+import { sensorIds, type AnalysisResult, type Connection, type DeviceId, type FarmState, type Scenario, type SensorId, type SensorReading, type SensorSample, type Settings } from '../types/farm'
 import { makeId } from '../utils/format'
+import { analyze } from './analysis'
 import { periodicCamera } from './camera'
 import { stopFertilizing, tickFertilization } from './fertilization'
 import { appendSample, record } from './history'
 import { stopWatering, tickIrrigation } from './irrigation'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { demoSensors, refreshSensors } from './sensors'
+
+const DISEASE_SEEDS: Array<{ minutes: number; label: string; score: number; attention: boolean; explanation: string }> = [
+  { minutes: 26, label: 'Healthy', score: 96, attention: false, explanation: 'Continue routine visual checks and capture another image if appearance changes.' },
+  { minutes: 8 * 60, label: 'Healthy', score: 94, attention: false, explanation: 'Leaves show even coloration with no visible blight or spotting.' },
+  { minutes: 24 * 60, label: 'Healthy', score: 91, attention: false, explanation: 'Routine scan looks normal; maintain current watering and airflow.' },
+  { minutes: 2 * 24 * 60, label: 'Possible Disease', score: 78, attention: true, explanation: 'Minor leaf discoloration flagged for inspection; follow-up scans cleared.' },
+  { minutes: 3 * 24 * 60, label: 'Healthy', score: 89, attention: false, explanation: 'Foliage appears healthy with no spreading lesions.' },
+  { minutes: 5 * 24 * 60, label: 'Healthy', score: 95, attention: false, explanation: 'Canopy scan passed with high confidence.' },
+  { minutes: 6 * 24 * 60, label: 'Healthy', score: 92, attention: false, explanation: 'Baseline weekly check showed healthy leaves.' },
+]
+
+function seedDiseaseAnalyses(now: number): AnalysisResult[] {
+  return DISEASE_SEEDS.map((entry, index) => ({
+    id: index === 0 ? 'seed-disease' : `seed-disease-${index}`,
+    kind: 'disease',
+    label: entry.label,
+    score: entry.score,
+    at: now - entry.minutes * MINUTE,
+    source: 'Demo camera',
+    explanation: entry.explanation,
+    attention: entry.attention,
+  }))
+}
 
 const initialReading = (id: SensorId, now: number): SensorReading => ({ value: SENSORS[id].initial, at: now, quality: 'good', manual: false })
 
@@ -23,32 +47,53 @@ export function createFarm(now: number): FarmState {
   let state: FarmState = {
     version: 1, settings, sensors, devices, samples,
     snapshots: [12, 57, 102].map((minutes, index) => ({ id: 'seed-image-' + index, at: now - minutes * MINUTE, image: index % 2 })),
-    analyses: [],
+    analyses: [26, 24 * 60, 2 * 24 * 60, 4 * 24 * 60].map((minutes, index) => ({
+      id: 'seed-fresh-' + index, kind: 'freshness', label: settings.freshnessLabels[0], score: [96, 94, 95, 91][index],
+      at: now - minutes * MINUTE, source: 'Demo camera', explanation: 'Foliage appears fresh and healthy.', attention: false,
+    })),
     alerts: [], records: [], weather: { mode: 'normal', updatedAt: now - 5 * MINUTE },
     pump: null, dispenser: null, lastWatering: now - 3 * HOUR, lastFertilizing: now - 2 * DAY,
     fertilizerRuns: {}, emergency: false, lastSensorTick: now, lastCameraTick: now - 12 * MINUTE, rainHold: false,
   }
+  state.analyses.push(...seedDiseaseAnalyses(now))
+  for (const result of state.analyses) state = record(state, { at: result.at, type: result.kind, value: result.score ?? result.label, status: result.label, source: 'Demo analysis', description: result.explanation })
   for (const minutes of [28 * 1440, 12 * 1440, 5 * 1440, 180]) {
     const at = now - minutes * MINUTE
-    state = record(state, { at, type: 'watering', value: 'Started', status: 'Completed', source: 'Automation', description: 'Automatic demo irrigation session.' })
+    state = record(state, { at, type: 'watering', value: 'Started', status: 'Completed', source: 'Automation', description: 'Automatic irrigation session.' })
     state = record(state, { at: at + 15_000, type: 'water', value: 1.125, status: 'Estimated', source: 'Automation', description: 'Estimated water use in litres.' })
   }
   state = record(state, { at: now - 2 * DAY, type: 'fertilizer', value: 12, status: 'Estimated', source: 'Automation', description: 'Estimated fertilizer use in mL.' })
-  state = record(state, { at: now - 12 * MINUTE, type: 'camera', value: 'Snapshot', status: 'Captured', source: 'Demo camera', description: 'Demo plant image captured.' })
-  state = addAlert(state, { at: now - 3 * HOUR, title: 'Irrigation cycle complete', description: 'The simulated morning watering session finished.', severity: 'info', category: 'Irrigation', route: '/automation' })
+  state = record(state, { at: now - 12 * MINUTE, type: 'camera', value: 'Snapshot', status: 'Captured', source: 'Demo camera', description: 'Plant image captured.' })
+  state = addAlert(state, { at: now - 3 * HOUR, title: 'Irrigation cycle complete', description: 'Morning watering session completed.', severity: 'info', category: 'Irrigation', route: '/automation' })
+  state = addAlert(state, { at: now - 25 * MINUTE, title: 'Plant health check complete', description: 'Latest camera analysis shows healthy foliage.', severity: 'info', category: 'System', route: '/plant-health' })
   return { ...state, records: [...state.records].sort((a, b) => b.at - a.at) }
 }
 
 export function restartFarm(state: FarmState, now: number) {
-  const stopped = stopWatering(state, now, 'Simulation restarted with pump off').state
-  return stopFertilizing(stopped, now, 'Simulation restarted with dispenser off.').state
+  const stopped = stopWatering(state, now, 'System restarted with pump off').state
+  let restarted: FarmState = { ...stopFertilizing(stopped, now, 'System restarted with dispenser off.').state, liveHardware: null }
+  const existingIds = new Set(restarted.analyses.map(result => result.id))
+  const existingSeed = restarted.analyses.find(result => result.id === 'seed-disease')
+  const anchor = existingSeed ? Math.min(now, existingSeed.at + 26 * MINUTE) : now
+  const backfill = seedDiseaseAnalyses(anchor).slice(1).filter(result => !existingIds.has(result.id))
+  if (backfill.length > 0) {
+    const analyses = [...restarted.analyses, ...backfill].sort((a, b) => b.at - a.at)
+    restarted = { ...restarted, analyses }
+    for (const item of backfill) {
+      restarted = record(restarted, {
+        at: item.at, type: 'disease', value: item.score ?? item.label, status: item.label, source: 'Demo analysis', description: item.explanation,
+      })
+    }
+    restarted = { ...restarted, records: [...restarted.records].sort((a, b) => b.at - a.at) }
+  }
+  return restarted
 }
 
 export function tickFarm(state: FarmState, now: number) {
   if (!state.settings.demo) return state
   let updated = refreshSensors(state, now)
   if (updated !== state) updated = appendSample(updated, demoSensors.snapshot(updated, now))
-  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'rain') && now - updated.weather.updatedAt >= 20 * MINUTE) {
+  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'rain') && (!updated.weather.live || updated.weather.live.location !== updated.settings.location) && now - updated.weather.updatedAt >= 20 * MINUTE) {
     updated = { ...updated, weather: { ...updated.weather, updatedAt: now } }
   }
   updated = periodicCamera(updated, now)
@@ -58,19 +103,20 @@ export function tickFarm(state: FarmState, now: number) {
 
 export function updateDevice(state: FarmState, id: DeviceId, connection: Connection, now: number, label = state.devices[id].label) {
   const old = state.devices[id]
-  let updated = { ...state, devices: { ...state.devices, [id]: { label, connection, lastSeen: connection === 'online' ? now : old.lastSeen } } }
-  if (old.connection === connection) return updated
+  const nextConnection = state.settings.demo ? connection : old.connection
+  let updated = { ...state, devices: { ...state.devices, [id]: { label, connection: nextConnection, lastSeen: nextConnection === 'online' && state.settings.demo ? now : old.lastSeen } } }
+  if (old.connection === nextConnection) return updated
   const key = `device-${id}`
-  updated = record(updated, { at: now, type: 'device', value: connection, status: connection, source: 'Simulator', description: `${label} changed connection state.` })
-  if (connection === 'online') {
+  updated = record(updated, { at: now, type: 'device', value: nextConnection, status: nextConnection, source: 'Simulator', description: `${label} changed connection state.` })
+  if (nextConnection === 'online') {
     if (id === 'controller' || sensorIds.some(sensor => SENSORS[sensor].device === id)) {
       updated = { ...updated, lastSensorTick: now - updated.settings.readingInterval * 1000 }
     }
     return resolveCondition(updated, key)
   }
-  updated = addAlert(updated, { key, at: now, category: 'Device connection', title: `${label} is ${connection}`, description: 'Review the simulated connection in Devices.', severity: id === 'controller' ? 'critical' : 'warning', route: '/devices' })
-  if (id === 'controller' || id === 'pump' || id === 'soil' || id === 'reservoir') updated = stopWatering(updated, now, 'A required simulated connection was lost').state
-  if (id === 'controller' || id === 'dispenser' || id === 'soil' || id === 'reservoir') updated = stopFertilizing(updated, now, 'A required simulated connection was lost.').state
+  updated = addAlert(updated, { key, at: now, category: 'Device connection', title: `${label} is ${nextConnection}`, description: 'Check the device connection in Devices.', severity: id === 'controller' ? 'critical' : 'warning', route: '/devices' })
+  if (id === 'controller' || id === 'pump' || id === 'soil' || id === 'reservoir') updated = stopWatering(updated, now, 'A required device connection was lost').state
+  if (id === 'controller' || id === 'dispenser' || id === 'soil' || id === 'reservoir') updated = stopFertilizing(updated, now, 'A required device connection was lost.').state
   return updated
 }
 
@@ -84,19 +130,24 @@ export function simulateSensor(state: FarmState, id: SensorId, mode: 'value' | '
 }
 
 export function setEmergency(state: FarmState, emergency: boolean, now: number) {
-  const updated = record({ ...state, emergency }, { at: now, type: 'system', value: emergency ? 'Emergency stop' : 'Emergency cleared', status: emergency ? 'Stopped' : 'Ready', source: 'Manual control', description: emergency ? 'All simulated actuator runs were cancelled.' : 'Emergency stop cleared.' })
+  const updated = record({ ...state, emergency }, { at: now, type: 'system', value: emergency ? 'Emergency stop' : 'Emergency cleared', status: emergency ? 'Stopped' : 'Ready', source: 'Manual control', description: emergency ? 'All active actuator runs were cancelled.' : 'Emergency stop cleared.' })
   if (!emergency) return resolveCondition(updated, 'emergency')
   const stopped = stopFertilizing(stopWatering(updated, now, 'Emergency stop').state, now, 'Emergency stop.').state
-  return addAlert(stopped, { key: 'emergency', at: now, category: 'System', title: 'Emergency stop activated', description: 'New simulated actuator starts are blocked until this is cleared.', severity: 'critical', route: '/automation' })
+  return addAlert(stopped, { key: 'emergency', at: now, category: 'System', title: 'Emergency stop activated', description: 'New actuator starts are blocked until emergency stop is cleared.', severity: 'critical', route: '/automation' })
 }
 
 export function setWeather(state: FarmState, mode: FarmState['weather']['mode'], now: number): FarmState {
-  return { ...state, weather: { mode, updatedAt: mode === 'stale' ? now - 3 * HOUR : now }, rainHold: mode === 'rain' ? state.rainHold : false }
+  return { ...state, weather: { ...state.weather, mode, updatedAt: mode === 'stale' ? now - 3 * HOUR : now }, rainHold: mode === 'rain' ? state.rainHold : false }
 }
 
 export function changeSettings(state: FarmState, settings: Settings, now: number) {
   let updated = { ...state, settings }
-  if (!settings.demo) updated = stopFertilizing(stopWatering(updated, now, 'Demo Mode paused').state, now, 'Demo Mode paused.').state
+  if (!settings.demo) {
+    updated = stopFertilizing(stopWatering(updated, now, 'Demo Mode paused').state, now, 'Demo Mode paused.').state
+    if (state.settings.demo && updated.weather.mode !== 'normal') {
+      updated = setWeather(updated, 'normal', now)
+    }
+  }
   if (!settings.irrigation.enabled && updated.pump?.source === 'automatic') updated = stopWatering(updated, now, 'Automatic irrigation paused').state
   if (!settings.fertilizer.enabled && updated.dispenser?.source === 'automatic') updated = stopFertilizing(updated, now, 'Automatic fertilization paused.').state
   if (state.settings.location !== settings.location) updated = setWeather(updated, updated.weather.mode, now)
@@ -107,16 +158,32 @@ export function runScenario(state: FarmState, scenario: Scenario, now: number) {
   if (!state.settings.demo) return state
   let updated = record(state, { at: now, type: 'system', value: scenario, status: 'Applied', source: 'Simulator', description: 'A demo scenario was applied.' })
   if (scenario === 'normal') {
-    updated = stopFertilizing(stopWatering(updated, now, 'Normal demo scenario restored').state, now, 'Normal demo scenario restored.').state
+    if (updated.emergency) updated = setEmergency(updated, false, now)
+    updated = stopFertilizing(stopWatering(updated, now, 'Normal growing conditions restored').state, now, 'Normal growing conditions restored.').state
     updated = setWeather(updated, 'normal', now)
     for (const id of deviceIds) updated = updateDevice(updated, id, 'online', now)
     for (const id of sensorIds) updated = simulateSensor(updated, id, 'auto', now)
+    for (const key of ['analysis-freshness', 'analysis-disease']) updated = resolveCondition(updated, key)
+    if (['freshness', 'disease'].some(kind => updated.analyses.find(result => result.kind === kind)?.attention)) {
+      updated = analyze(updated, { source: 'Demo camera', width: 1024, height: 768, bytes: 0 }, now)
+    }
     return updated
   }
+  if (scenario === 'emergency') return setEmergency(updated, true, now)
   if (scenario === 'dry') return simulateSensor(updated, 'moisture', 'value', now, 19)
+  if (scenario === 'wet') return simulateSensor(updated, 'moisture', 'value', now, 82)
   if (scenario === 'heat') return simulateSensor(updated, 'temperature', 'value', now, 38)
+  if (scenario === 'humidity-low') return simulateSensor(updated, 'humidity', 'value', now, 34)
+  if (scenario === 'light-low') return simulateSensor(updated, 'light', 'value', now, 2200)
+  if (scenario === 'ph-acidic') return simulateSensor(updated, 'ph', 'value', now, 4.9)
   if (scenario === 'low') return simulateSensor(updated, 'reservoir', 'value', now, 12)
+  if (scenario === 'disease') return analyze(updated, { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now, 'possible')
+  if (scenario === 'wilting') return analyze(simulateSensor(updated, 'moisture', 'value', now, 12), { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now)
   if (scenario === 'rain') return setWeather(updated, 'rain', now)
+  if (scenario === 'weather-outage') return setWeather(updated, 'unavailable', now)
+  if (scenario === 'weather-stale') return setWeather(updated, 'stale', now)
+  if (scenario === 'pump-off') return updateDevice(updated, 'pump', 'offline', now)
+  if (scenario === 'sensor-fault') return simulateSensor(updated, 'moisture', 'invalid', now)
   return updateDevice(updated, scenario === 'controller-off' ? 'controller' : 'camera', 'offline', now)
 }
 
@@ -124,4 +191,5 @@ export function setAlertStatus(state: FarmState, id: string | null, acknowledge 
   return { ...state, alerts: state.alerts.map(alert => id === null || alert.id === id ? { ...alert, read: true, acknowledged: alert.acknowledged || acknowledge } : alert) }
 }
 
+export const demoImageInput = { source: 'Demo camera', width: 1024, height: 768, bytes: 0 }
 export const scheduleId = () => makeId('schedule', Date.now())

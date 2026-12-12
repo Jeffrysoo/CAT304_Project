@@ -31,12 +31,12 @@ export function startFertilizing(state: FarmState, now: number, source: Automati
     ...state, dispenser: { startedAt: now, endsAt: now + DISPENSE_MS, updatedAt: now, source, amount: 0, dosage: state.settings.fertilizer.dosage, scheduleId },
     fertilizerRuns: scheduleId ? { ...state.fertilizerRuns, [scheduleId]: now } : state.fertilizerRuns,
   }
-  return { state: record(updated, { at: now, type: 'fertilizer', value: 'Started', source: source === 'manual' ? 'Manual control' : 'Automation', status: 'Running', description: 'Demo fertilizer cycle started.' }), ok: true, message: 'Simulated fertilizer dispensing started.' }
+  return { state: record(updated, { at: now, type: 'fertilizer', value: 'Started', source: source === 'manual' ? 'Manual control' : 'Automation', status: 'Running', description: 'Fertilizer cycle started.' }), ok: true, message: 'Fertilizer dispensing started.' }
 }
 
 export function stopFertilizing(state: FarmState, now: number, reason: string, manual = false): Outcome {
   const available = actuatorAvailable(state, 'dispenser')
-  const message = available ? 'Simulated dispenser is off.' : 'Simulation stopped. Dispenser status is unavailable while the connection is down.'
+  const message = available ? 'Fertilizer dispenser is off.' : 'Dispenser stopped. Status is unavailable while the connection is down.'
   if (!state.dispenser) {
     const updated = manual ? record(state, { at: now, type: 'fertilizer', value: 'Stop requested', source: 'Manual control', status: available ? 'Already idle' : 'Unavailable', description: message }) : state
     return { state: updated, ok: true, message }

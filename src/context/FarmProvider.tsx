@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createFarm, restartFarm } from '../services/farm'
+import { analyze, applyAnalysisResults } from '../services/analysis'
+import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
+import { createFarm, demoImageInput, restartFarm } from '../services/farm'
+import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
-import type { FarmState, Outcome } from '../types/farm'
+import { fetchLiveForecast } from '../services/weatherApi'
+import type { FarmState, Outcome, Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
 
 export function FarmProvider({ children, provider = demoProvider }: { children: ReactNode; provider?: Provider }) {
@@ -13,22 +17,139 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   const current = useRef(state)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [persistenceError, setPersistenceError] = useState(false)
+  const [apiHealth, setApiHealthState] = useState<DiseaseApiHealth>({ ok: false })
+  const apiHealthRef = useRef<DiseaseApiHealth>({ ok: false })
+  const [analyzingCaptureCount, setAnalyzingCaptureCount] = useState(0)
+  const analyzedSnapshotIds = useRef(new Set(state.snapshots.map(snapshot => snapshot.id)))
+  const abortRef = useRef<AbortController | null>(null)
+
   const notify = useCallback((text: string, ok = true) => setFeedback({ text, ok }), [])
   const dismiss = useCallback(() => setFeedback(null), [])
-  const commit = useCallback((next: FarmState) => {
+  const setApiHealth = useCallback((next: DiseaseApiHealth) => {
+    apiHealthRef.current = next
+    setApiHealthState(next)
+  }, [])
+  const applyState = useCallback((next: FarmState) => {
     if (next === current.current) return
     current.current = next
     setState(next)
   }, [])
 
+  const analyzeCapturedSnapshot = useCallback(async (snapshot: Snapshot, trigger: 'manual' | 'auto') => {
+    if (analyzedSnapshotIds.current.has(snapshot.id)) return
+    analyzedSnapshotIds.current.add(snapshot.id)
+    const signal = abortRef.current?.signal
+    if (signal?.aborted) return
+
+    setAnalyzingCaptureCount(count => count + 1)
+    try {
+      const result = await predictSnapshotWithApi(snapshot, Date.now(), signal)
+      if (signal?.aborted) return
+      if (!apiHealthRef.current.modelName) {
+        void checkDiseaseApiHealth(signal).then(health => {
+          if (!signal?.aborted && health.ok) setApiHealth(health)
+        })
+      }
+      setApiHealth({ ...apiHealthRef.current, ok: true })
+      const at = Date.now()
+      applyState(applyAnalysisResults(current.current, [result], at, 'AI model'))
+      setNow(at)
+      if (trigger === 'manual') notify('AI disease analysis complete.')
+    } catch {
+      if (signal?.aborted) return
+      setApiHealth({ ok: false })
+      const at = Date.now()
+      applyState(analyze(current.current, demoImageInput, at, undefined, provider.analysis))
+      setNow(at)
+      if (trigger === 'manual') notify('AI API offline — used local fallback analysis.')
+    } finally {
+      if (!signal?.aborted) setAnalyzingCaptureCount(count => Math.max(0, count - 1))
+    }
+  }, [applyState, notify, provider.analysis, setApiHealth])
+
+  const commit = useCallback((next: FarmState, trigger: 'manual' | 'auto' = 'auto') => {
+    if (next === current.current) return
+    const prevTopId = current.current.snapshots[0]?.id
+    applyState(next)
+    const captured = detectNewCapture(prevTopId, next)
+    if (captured) void analyzeCapturedSnapshot(captured, trigger)
+  }, [analyzeCapturedSnapshot, applyState])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    abortRef.current = controller
+    void checkDiseaseApiHealth(controller.signal).then(health => {
+      if (!controller.signal.aborted) setApiHealth(health)
+    })
+    return () => controller.abort()
+  }, [setApiHealth])
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       const at = Date.now()
       setNow(at)
-      commit(provider.advance(current.current, at))
+      commit(provider.advance(current.current, at), 'auto')
     }, 1000)
     return () => window.clearInterval(timer)
   }, [commit, provider])
+
+  useEffect(() => {
+    const location = state.settings.location
+    const controller = new AbortController()
+    const loadWeather = () => {
+      void fetchLiveForecast(location, Date.now(), controller.signal)
+        .then(forecast => {
+          if (controller.signal.aborted) return
+          const prev = current.current
+          applyState({
+            ...prev,
+            weather: {
+              ...prev.weather,
+              live: forecast,
+              updatedAt: prev.weather.mode === 'normal' ? forecast.updatedAt : prev.weather.updatedAt,
+            },
+          })
+        })
+        .catch(() => {
+          // Keep offline fallback weather when Open-Meteo is unreachable.
+        })
+    }
+    loadWeather()
+    const timer = window.setInterval(loadWeather, 20 * 60_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [applyState, state.settings.location])
+
+  useEffect(() => {
+    if (state.settings.demo) {
+      if (current.current.liveHardware != null) {
+        applyState(applyLiveHardware(current.current, null, Date.now()))
+      }
+      return
+    }
+    const controller = new AbortController()
+    const poll = () => {
+      void fetchHardwareTelemetry(controller.signal)
+        .then(snapshot => {
+          if (!controller.signal.aborted) {
+            applyState(applyLiveHardware(current.current, snapshot, Date.now()))
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            applyState(applyLiveHardware(current.current, null, Date.now()))
+          }
+        })
+    }
+    poll()
+    const timer = window.setInterval(poll, 3000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [applyState, state.settings.demo])
 
   useEffect(() => {
     setPersistenceError(!provider.settings.save(state))
@@ -42,16 +163,19 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
   const change = (operation: (state: FarmState, at: number) => FarmState, message?: string) => {
     const at = Date.now()
-    commit(operation(current.current, at))
+    commit(operation(current.current, at), 'manual')
     setNow(at)
     if (message) notify(message)
   }
   const run = (operation: (state: FarmState, at: number) => Outcome) => {
     const at = Date.now()
     const result = operation(current.current, at)
-    commit(result.state)
+    commit(result.state, 'manual')
     setNow(at)
     notify(result.message, result.ok)
   }
-  return <FarmContext.Provider value={{ state, now, provider, feedback, change, run, notify, dismiss, persistenceError }}>{children}</FarmContext.Provider>
+  return <FarmContext.Provider value={{
+    state, now, provider, feedback, apiHealth, setApiHealth,
+    analyzingCapture: analyzingCaptureCount > 0, change, run, notify, dismiss, persistenceError,
+  }}>{children}</FarmContext.Provider>
 }

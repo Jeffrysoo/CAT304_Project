@@ -9,7 +9,25 @@ export type AlertCategory = 'Environment' | 'Freshness' | 'Disease' | 'Low reser
 export type RecordType = SensorId | 'freshness' | 'disease' | 'camera' | 'watering' | 'water' | 'fertilizer' | 'rain-skip' | 'device' | 'system'
 export type HistorySource = 'Demo sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'AI model' | 'Manual control' | 'Automation' | 'System'
 export type WeatherCondition = 'Partly cloudy' | 'Light rain' | 'Thunderstorms' | 'Sunny' | 'Cloudy'
-export type Scenario = 'normal' | 'dry' | 'heat' | 'low' | 'rain' | 'controller-off' | 'camera-off'
+export type Scenario =
+  | 'normal'
+  | 'emergency'
+  | 'dry'
+  | 'wet'
+  | 'heat'
+  | 'humidity-low'
+  | 'light-low'
+  | 'ph-acidic'
+  | 'low'
+  | 'disease'
+  | 'wilting'
+  | 'rain'
+  | 'weather-outage'
+  | 'weather-stale'
+  | 'controller-off'
+  | 'camera-off'
+  | 'pump-off'
+  | 'sensor-fault'
 
 export interface Threshold { min: number; max: number }
 export interface SensorDefinition extends Threshold { label: string; unit: string; initial: number; device: DeviceId; color: string; limit: number; floor: number; step: number }
@@ -17,7 +35,8 @@ export interface SensorReading { value: number | null; at: number | null; qualit
 export interface SensorSample { at: number; values: Partial<Record<SensorId, number>> }
 export interface Device { connection: Connection; lastSeen: number | null; label: string }
 export interface Snapshot { id: string; at: number; image: number }
-export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; origin?: 'ai' | 'demo'; explanation: string; attention: boolean }
+export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; explanation: string; attention: boolean }
+export interface AnalysisInput { source: string; width: number; height: number; bytes: number }
 export interface ForecastPeriod { at: number; condition: WeatherCondition; temperature: number; rainChance: number; rainfall: number }
 export interface Forecast extends ForecastPeriod { location: string; updatedAt: number; humidity: number; wind: number; hourly: ForecastPeriod[]; daily: ForecastPeriod[] }
 export interface Alert { id: string; key?: string; category: AlertCategory; title: string; description: string; severity: Severity; at: number; read: boolean; acknowledged: boolean; resolved?: boolean; route: string }
@@ -28,14 +47,22 @@ export interface FertilizerSettings { enabled: boolean; dosage: number; schedule
 export interface Settings {
   farm: string; crop: string; location: string; readingInterval: number; cameraInterval: number
   thresholds: Record<SensorId, Threshold>; irrigation: IrrigationSettings; fertilizer: FertilizerSettings
-  notifications: { events: boolean; warnings: boolean }; units: 'metric' | 'imperial'; demo: boolean
+  notifications: { events: boolean; warnings: boolean }; units: 'metric' | 'imperial'; demo: boolean; freshnessLabels: [string, string, string, string]
 }
 export interface AutomationCommand { actuator: 'pump' | 'dispenser'; action: 'start' | 'stop'; source: 'manual' | 'automatic'; requestedAt: number }
 export interface ActuatorRun { startedAt: number; endsAt: number; updatedAt: number; source: AutomationCommand['source']; amount: number; scheduleId?: string; dosage?: number }
+export interface LiveHardwareSnapshot {
+  timestamp: number
+  heartbeat_timeout_sec: number
+  devices: Partial<Record<DeviceId, { connection: 'online' | 'offline'; last_seen: number | null }>>
+  sensors: Partial<Record<SensorId, { value: number | null; at: number }>>
+  actuators: Partial<Record<'pump' | 'dispenser', { status: string; at: number }>>
+}
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>
   samples: SensorSample[]; snapshots: Snapshot[]; analyses: AnalysisResult[]; alerts: Alert[]; records: HistoryRecord[]
-  weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number }
+  weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
+  liveHardware?: LiveHardwareSnapshot | null
   pump: ActuatorRun | null; dispenser: ActuatorRun | null; lastWatering: number | null; lastFertilizing: number | null
   fertilizerRuns: Record<string, number>; emergency: boolean; lastSensorTick: number; lastCameraTick: number; rainHold: boolean
 }

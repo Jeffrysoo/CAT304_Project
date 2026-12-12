@@ -1,5 +1,5 @@
 """
-Plant health inference API (FastAPI) for HarvestGuard.
+Plant Disease AI Inference API (FastAPI) for HarvestGuard.
 
 Run from backend/:
     uvicorn app:app --host 127.0.0.1 --port 8000
@@ -8,15 +8,17 @@ Run from backend/:
 from contextlib import asynccontextmanager
 import io
 import json
-import logging
 import os
 from pathlib import Path
 import time
+from typing import Literal
+import uuid
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel, Field
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
@@ -30,19 +32,53 @@ CLASS_NAMES_PATH = Path(
 MODEL_CONFIG_PATH = Path(
     os.getenv("MODEL_CONFIG_PATH", DEFAULT_MODEL_DIR / "model_config.json")
 )
-FRESHNESS_MODEL_PATH = Path(
-    os.getenv("FRESHNESS_MODEL_PATH", DEFAULT_MODEL_DIR / "wilting_mobilenetv2.keras")
-)
 
 DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
 MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024)
 INPUT_SIZE = (224, 224)
-FRESHNESS_INPUT_SIZE = (160, 160)
-# Output order of the CAT304 wilting notebook's labels.json export.
-FRESHNESS_LABELS = ("Fresh", "Not so fresh", "Wilting")
+HEARTBEAT_TIMEOUT_SEC = float(os.getenv("HEARTBEAT_TIMEOUT_SEC", "30"))
 
-logger = logging.getLogger(__name__)
+DEVICE_IDS = (
+    "controller",
+    "camera",
+    "soil",
+    "climate",
+    "light",
+    "ph",
+    "reservoir",
+    "pump",
+    "dispenser",
+)
+SENSOR_TO_DEVICE = {
+    "moisture": "soil",
+    "temperature": "climate",
+    "humidity": "climate",
+    "light": "light",
+    "ph": "ph",
+    "reservoir": "reservoir",
+}
+
 state: dict = {}
+hardware: dict = {
+    "last_seen": {},
+    "sensors": {},
+    "actuators": {},
+    "commands": [],
+}
+
+
+class TelemetryPayload(BaseModel):
+    device_id: str = "controller"
+    devices_online: list[str] = Field(default_factory=list)
+    sensors: dict[str, float | None] = Field(default_factory=dict)
+    actuators: dict[str, str] = Field(default_factory=dict)
+
+
+class CommandRequest(BaseModel):
+    actuator: Literal["pump", "dispenser"]
+    action: Literal["start", "stop"]
+    duration_sec: int | None = None
+    dosage_ml: float | None = None
 
 
 def pretty_label(raw: str) -> dict:
@@ -93,27 +129,11 @@ async def lifespan(app: FastAPI):
 
     # Warm-up inference so the first user upload is responsive.
     model.predict(np.zeros((1, *input_size, 3), dtype="float32"), verbose=0)
-
-    if FRESHNESS_MODEL_PATH.is_file():
-        try:
-            freshness_model = keras.saving.load_model(FRESHNESS_MODEL_PATH, compile=False)
-            if (
-                freshness_model.input_shape[1:] != (*FRESHNESS_INPUT_SIZE, 3)
-                or freshness_model.output_shape[1:] != (len(FRESHNESS_LABELS),)
-            ):
-                raise ValueError("Expected the CAT304 160 × 160 RGB, three-grade checkpoint.")
-            freshness_model(np.zeros((1, *FRESHNESS_INPUT_SIZE, 3), dtype=np.float32), training=False)
-            state["freshness_model"] = freshness_model
-        except Exception:
-            logger.exception("Could not load the freshness model at %s", FRESHNESS_MODEL_PATH)
-
-    try:
-        yield
-    finally:
-        state.clear()
+    yield
+    state.clear()
 
 
-app = FastAPI(title="HarvestGuard - Plant Health Inference API", lifespan=lifespan)
+app = FastAPI(title="HarvestGuard - Plant Disease Inference API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -128,31 +148,20 @@ app.add_middleware(
 )
 
 
-def read_upload(file: UploadFile) -> bytes:
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail=f"Image too large (max {MAX_UPLOAD_BYTES / 1024**2:g} MB).")
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty file.")
-    return data
-
-
 def load_image(
     data: bytes, input_size: tuple[int, int], resize_method: str = "resize"
 ) -> tuple[np.ndarray, tuple[int, int]]:
     """Decode uploaded image bytes into raw 0-255 float32 tensor [1, H, W, 3]."""
     try:
-        with Image.open(io.BytesIO(data)) as original:
-            img = ImageOps.exif_transpose(original).convert("RGB")
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as error:
-        raise HTTPException(status_code=400, detail="File is not a valid image.") from error
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img).convert("RGB")
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="File is not a valid image.")
 
     orig_size = img.size  # (width, height)
     if resize_method == "resize_with_pad":
         # Match tf.image.resize_with_pad: preserve aspect ratio and pad with zeros.
         resized = ImageOps.pad(img, input_size, method=Image.BILINEAR, color=(0, 0, 0))
-    elif resize_method == "center_crop":
-        resized = ImageOps.fit(img, input_size, method=Image.Resampling.BILINEAR)
     else:
         resized = img.resize(input_size, Image.BILINEAR)
     # Model rescales [0, 255] -> [-1, 1] internally; keep raw 0-255 float32 pixels.
@@ -180,32 +189,6 @@ def health():
         "confidence_threshold": DEFAULT_CONF_THRESHOLD,
         "model_path": MODEL_PATH.name,
     }
-
-
-@app.get("/freshness/health")
-def freshness_health():
-    model = state.get("freshness_model")
-    return {
-        "status": "ok" if model is not None else "unavailable",
-        "model_name": model.name if model is not None else None,
-        "input_size": list(FRESHNESS_INPUT_SIZE),
-        "classes": len(FRESHNESS_LABELS),
-    }
-
-
-@app.post("/freshness/predict")
-def predict_freshness(file: UploadFile = File(...)):
-    model = state.get("freshness_model")
-    if model is None:
-        raise HTTPException(status_code=503, detail="The freshness model is unavailable on the AI backend.")
-
-    # The checkpoint rescales raw 0–255 pixels itself, just as in the notebook.
-    tensor, _ = load_image(read_upload(file), FRESHNESS_INPUT_SIZE, resize_method="center_crop")
-    scores = np.asarray(model(tensor, training=False))[0]
-    if not np.isfinite(scores).all():
-        raise HTTPException(status_code=500, detail="The freshness model returned invalid scores.")
-    best = int(np.argmax(scores))
-    return {"label": FRESHNESS_LABELS[best], "confidence": float(scores[best])}
 
 
 @app.get("/classes")
@@ -241,9 +224,15 @@ def predict(
     if "model" not in state:
         raise HTTPException(status_code=503, detail="Model is still loading.")
 
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image too large (max 15 MB).")
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty file.")
+
     input_size = state["input_size"]
     resize_method = state.get("config", {}).get("resize_method", "resize")
-    tensor, (orig_w, orig_h) = load_image(read_upload(file), input_size, resize_method=resize_method)
+    tensor, (orig_w, orig_h) = load_image(data, input_size, resize_method=resize_method)
 
     t0 = time.perf_counter()
     probs = state["model"].predict(tensor, verbose=0)[0]
@@ -280,3 +269,91 @@ def predict(
             "or lower the threshold to inspect."
         ),
     }
+
+
+@app.post("/telemetry")
+def post_telemetry(payload: TelemetryPayload):
+    now_ms = int(time.time() * 1000)
+    last_seen = hardware["last_seen"]
+
+    if payload.device_id in DEVICE_IDS:
+        last_seen[payload.device_id] = now_ms
+    for dev_id in payload.devices_online:
+        if dev_id in DEVICE_IDS:
+            last_seen[dev_id] = now_ms
+
+    for sensor_id, value in payload.sensors.items():
+        if sensor_id not in SENSOR_TO_DEVICE:
+            continue
+        hardware["sensors"][sensor_id] = {"value": value, "at": now_ms}
+        last_seen[SENSOR_TO_DEVICE[sensor_id]] = now_ms
+
+    for actuator_id, status in payload.actuators.items():
+        if actuator_id in ("pump", "dispenser"):
+            hardware["actuators"][actuator_id] = {"status": status, "at": now_ms}
+            last_seen[actuator_id] = now_ms
+
+    return {
+        "status": "ok",
+        "timestamp": now_ms,
+        "pending_commands": len(hardware["commands"]),
+    }
+
+
+@app.get("/telemetry")
+def get_telemetry():
+    now_ms = int(time.time() * 1000)
+    timeout_ms = HEARTBEAT_TIMEOUT_SEC * 1000
+    last_seen = hardware["last_seen"]
+
+    controller_seen = last_seen.get("controller")
+    controller_online = controller_seen is not None and (now_ms - controller_seen) <= timeout_ms
+
+    devices = {}
+    for dev_id in DEVICE_IDS:
+        seen = last_seen.get(dev_id)
+        alive = seen is not None and (now_ms - seen) <= timeout_ms
+        if dev_id not in ("controller", "camera"):
+            alive = alive and controller_online
+        devices[dev_id] = {
+            "connection": "online" if alive else "offline",
+            "last_seen": seen,
+        }
+
+    return {
+        "timestamp": now_ms,
+        "heartbeat_timeout_sec": HEARTBEAT_TIMEOUT_SEC,
+        "devices": devices,
+        "sensors": hardware["sensors"],
+        "actuators": hardware["actuators"],
+    }
+
+
+@app.post("/commands")
+def post_command(req: CommandRequest):
+    now_ms = int(time.time() * 1000)
+    cmd = {
+        "id": str(uuid.uuid4()),
+        "actuator": req.actuator,
+        "action": req.action,
+        "duration_sec": req.duration_sec,
+        "dosage_ml": req.dosage_ml,
+        "requested_at": now_ms,
+    }
+    hardware["commands"].append(cmd)
+    return {"status": "queued", "command": cmd}
+
+
+@app.get("/commands")
+def get_commands(peek: bool = Query(default=False)):
+    cmds = list(hardware["commands"])
+    if not peek:
+        hardware["commands"].clear()
+    return {"commands": cmds}
+
+
+@app.post("/camera/heartbeat")
+def camera_heartbeat():
+    now_ms = int(time.time() * 1000)
+    hardware["last_seen"]["camera"] = now_ms
+    return {"status": "ok", "timestamp": now_ms}

@@ -6,7 +6,7 @@ import { ranges, type TimeRange } from '../data/farm'
 import type { Alert, HistoryRecord, SensorStatus } from '../types/farm'
 
 export const sensorStatusLabel: Record<SensorStatus, string> = {
-  normal: 'In range', warning: 'Outside target', critical: 'Critical', unavailable: 'Disconnected',
+  normal: 'In range', warning: 'Outside target', critical: 'Critical', unavailable: 'Offline',
   invalid: 'Invalid reading', stale: 'Outdated reading', empty: 'No reading',
 }
 
@@ -46,7 +46,7 @@ export function Toggle({ label, detail, checked, onChange, disabled }: { label: 
   return <label className="toggle-row"><span><strong>{label}</strong>{detail && <small>{detail}</small>}</span><input type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} disabled={disabled} /><span className="toggle-track" aria-hidden="true" /></label>
 }
 
-export function ConfirmationDialog({ title, description, confirmLabel, danger, onCancel, onConfirm }: { title: string; description: string; confirmLabel: string; danger?: boolean; onCancel(): void; onConfirm(): void }) {
+export function ConfirmationDialog({ title, description, confirmLabel, danger, onCancel, onConfirm, children }: { title: string; description: string; confirmLabel: string; danger?: boolean; onCancel(): void; onConfirm(): void; children?: ReactNode }) {
   const element = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const detailId = useId()
@@ -58,12 +58,13 @@ export function ConfirmationDialog({ title, description, confirmLabel, danger, o
   return <dialog ref={element} className="dialog" aria-labelledby={titleId} aria-describedby={detailId} onCancel={event => { event.preventDefault(); onCancel() }}>
     <span className="dialog-icon">{danger ? <AlertCircle aria-hidden="true" /> : <CircleHelp aria-hidden="true" />}</span>
     <h2 id={titleId}>{title}</h2><p id={detailId}>{description}</p>
+    {children}
     <div className="button-row"><Button onClick={onCancel} autoFocus>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></div>
   </dialog>
 }
 
 export function ActivityTimeline({ records }: { records: HistoryRecord[] }) {
-  if (records.length === 0) return <EmptyState title="No activity yet" detail="Farm events will appear here as the demo runs." />
+  if (records.length === 0) return <EmptyState title="No activity yet" detail="Farm events will appear here as activity is recorded." />
   return <ol className="timeline">{records.map(row => <li key={row.id}><span className="timeline-node" /><div><strong>{row.description}</strong><small>{row.source} · {dateText(row.at)}</small></div></li>)}</ol>
 }
 

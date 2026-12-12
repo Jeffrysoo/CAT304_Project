@@ -6,6 +6,10 @@ export interface WeatherProvider { forecast(state: FarmState): Forecast | null }
 export const demoWeather: WeatherProvider = {
   forecast(state) {
     if (state.weather.mode === 'unavailable') return null
+    const live = state.weather.live
+    if (live && live.location === state.settings.location && state.weather.mode !== 'rain') {
+      return state.weather.mode === 'stale' ? { ...live, updatedAt: state.weather.updatedAt } : live
+    }
     const rainy = state.weather.mode === 'rain'
     const updatedAt = state.weather.updatedAt
     const base = Math.floor(updatedAt / HOUR) * HOUR

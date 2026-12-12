@@ -13,8 +13,8 @@ HarvestGuard runs a browser-local simulation. The current domain model and UI li
 ## Camera and inference
 
 - Replace the snapshot and refresh implementation in `src/services/camera.ts` with authenticated ESP32-CAM capture and retrieval through the gateway. Store snapshots with capture timestamps and show a saved timestamp if the camera is offline. Add an authenticated stream only when needed.
-- The [FastAPI backend](../backend/README.md) accepts uploaded photos for both models. Use `POST /predict` for disease and `POST /freshness/predict` for the CAT304 notebook's three-grade freshness model. Model confidence is stored with the predicted grade in Farm History.
-- For ESP32-CAM integration, route stored snapshots through the same preprocessing as uploaded images. Validate the models with independent photos from the target crops and camera conditions.
+- Design the inference API around uploaded or stored image IDs. Validate type, size, decode quality, and access server-side. Return model/version metadata, label, confidence when available, analysis timestamp and reason for an unavailable result.
+- For the proposed disease model, train and validate a MobileNetV2 transfer-learning pipeline with permitted PlantVillage data and independent samples from the target crops and camera conditions. Load crop-specific labels only with a corresponding validated model. Freshness labels and score meanings should follow the trained model and its validation.
 - Keep inference outputs in the diagnostic and alert pipeline. Actuator decisions belong to the safety and automation services and use validated telemetry, rules and schedules.
 
 ## Forecast and scheduling

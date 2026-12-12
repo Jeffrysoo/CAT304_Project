@@ -1,10 +1,10 @@
-import type { DeviceId, SensorDefinition, SensorId, Settings } from '../types/farm'
+import type { DeviceId, Scenario, SensorDefinition, SensorId, Settings } from '../types/farm'
 
 export const TIMEZONE = 'Asia/Kuala_Lumpur'
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR
-export const LOCATIONS = ['Penang, Malaysia', 'Kuala Lumpur, Malaysia', 'Ipoh, Malaysia', 'Johor Bahru, Malaysia', 'Kota Kinabalu, Malaysia']
+export const LOCATIONS = ['Penang, Malaysia', 'Kuala Lumpur, Malaysia', 'Ipoh, Malaysia', 'Johor Bahru, Malaysia', 'Kota Kinabalu, Malaysia', 'Kuching, Sarawak']
 
 export const SENSORS: Record<SensorId, SensorDefinition> = {
   moisture: { label: 'Soil moisture', unit: '%', initial: 42, device: 'soil', color: '#4b936d', min: 30, max: 60, floor: 0, limit: 100, step: 1 },
@@ -24,12 +24,53 @@ export const DEVICES: Record<DeviceId, { name: string; type: string }> = {
 }
 export const deviceIds = Object.keys(DEVICES) as DeviceId[]
 
-export const scenarios = [
-  { id: 'normal', label: 'Normal growing conditions' }, { id: 'dry', label: 'Dry soil' },
-  { id: 'heat', label: 'High temperature' }, { id: 'low', label: 'Low water reservoir' },
-  { id: 'rain', label: 'Rain expected' },
-  { id: 'controller-off', label: 'ESP32 disconnected' }, { id: 'camera-off', label: 'Camera disconnected' },
-] as const
+export const scenarioGroups: ReadonlyArray<{ title: string; items: ReadonlyArray<{ id: Scenario; label: string }> }> = [
+  {
+    title: 'System & Safety',
+    items: [
+      { id: 'normal', label: 'Normal growing conditions' },
+      { id: 'emergency', label: 'Emergency stop' },
+    ],
+  },
+  {
+    title: 'Environment & Sensors',
+    items: [
+      { id: 'dry', label: 'Dry soil' },
+      { id: 'wet', label: 'Overwatered soil' },
+      { id: 'heat', label: 'High temperature' },
+      { id: 'humidity-low', label: 'Low humidity' },
+      { id: 'light-low', label: 'Low light intensity' },
+      { id: 'ph-acidic', label: 'Acidic soil pH' },
+      { id: 'low', label: 'Low water reservoir' },
+    ],
+  },
+  {
+    title: 'Plant Health',
+    items: [
+      { id: 'disease', label: 'Possible plant disease' },
+      { id: 'wilting', label: 'Plant wilting' },
+    ],
+  },
+  {
+    title: 'Weather',
+    items: [
+      { id: 'rain', label: 'Rain expected' },
+      { id: 'weather-outage', label: 'Forecast unavailable' },
+      { id: 'weather-stale', label: 'Outdated forecast' },
+    ],
+  },
+  {
+    title: 'Devices & Faults',
+    items: [
+      { id: 'controller-off', label: 'ESP32 offline' },
+      { id: 'camera-off', label: 'Camera offline' },
+      { id: 'pump-off', label: 'Pump offline' },
+      { id: 'sensor-fault', label: 'Invalid moisture sensor' },
+    ],
+  },
+]
+
+export const scenarios = scenarioGroups.flatMap(group => group.items)
 
 export const ranges = [
   { value: 'hour', label: 'Last hour', span: HOUR },
@@ -47,5 +88,6 @@ export function defaultSettings(now: number): Settings {
     irrigation: { enabled: true, trigger: 30, target: 50, runtime: 20, cooldown: 2, cutoff: 20, weatherAware: true, fallback: 'hold' },
     fertilizer: { enabled: false, dosage: 12, schedules: [{ id: 'weekly', start: now + DAY, everyDays: 7 }] },
     notifications: { events: true, warnings: true }, units: 'metric', demo: true,
+    freshnessLabels: ['Fresh', 'Slightly Wilted', 'Wilted', 'Unable to Analyze'],
   }
 }
