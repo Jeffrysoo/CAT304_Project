@@ -9,7 +9,25 @@ export type AlertCategory = 'Environment' | 'Freshness' | 'Disease' | 'Low reser
 export type RecordType = SensorId | 'freshness' | 'disease' | 'camera' | 'watering' | 'water' | 'fertilizer' | 'rain-skip' | 'device' | 'system'
 export type HistorySource = 'Demo sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'AI model' | 'Manual control' | 'Automation' | 'System'
 export type WeatherCondition = 'Partly cloudy' | 'Light rain' | 'Thunderstorms' | 'Sunny' | 'Cloudy'
-export type Scenario = 'normal' | 'dry' | 'heat' | 'low' | 'rain' | 'disease' | 'controller-off' | 'camera-off'
+export type Scenario =
+  | 'normal'
+  | 'emergency'
+  | 'dry'
+  | 'wet'
+  | 'heat'
+  | 'humidity-low'
+  | 'light-low'
+  | 'ph-acidic'
+  | 'low'
+  | 'disease'
+  | 'wilting'
+  | 'rain'
+  | 'weather-outage'
+  | 'weather-stale'
+  | 'controller-off'
+  | 'camera-off'
+  | 'pump-off'
+  | 'sensor-fault'
 
 export interface Threshold { min: number; max: number }
 export interface SensorDefinition extends Threshold { label: string; unit: string; initial: number; device: DeviceId; color: string; limit: number; floor: number; step: number }

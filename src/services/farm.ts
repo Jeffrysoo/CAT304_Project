@@ -158,6 +158,7 @@ export function runScenario(state: FarmState, scenario: Scenario, now: number) {
   if (!state.settings.demo) return state
   let updated = record(state, { at: now, type: 'system', value: scenario, status: 'Applied', source: 'Simulator', description: 'A demo scenario was applied.' })
   if (scenario === 'normal') {
+    if (updated.emergency) updated = setEmergency(updated, false, now)
     updated = stopFertilizing(stopWatering(updated, now, 'Normal growing conditions restored').state, now, 'Normal growing conditions restored.').state
     updated = setWeather(updated, 'normal', now)
     for (const id of deviceIds) updated = updateDevice(updated, id, 'online', now)
@@ -168,11 +169,21 @@ export function runScenario(state: FarmState, scenario: Scenario, now: number) {
     }
     return updated
   }
+  if (scenario === 'emergency') return setEmergency(updated, true, now)
   if (scenario === 'dry') return simulateSensor(updated, 'moisture', 'value', now, 19)
+  if (scenario === 'wet') return simulateSensor(updated, 'moisture', 'value', now, 82)
   if (scenario === 'heat') return simulateSensor(updated, 'temperature', 'value', now, 38)
+  if (scenario === 'humidity-low') return simulateSensor(updated, 'humidity', 'value', now, 34)
+  if (scenario === 'light-low') return simulateSensor(updated, 'light', 'value', now, 2200)
+  if (scenario === 'ph-acidic') return simulateSensor(updated, 'ph', 'value', now, 4.9)
   if (scenario === 'low') return simulateSensor(updated, 'reservoir', 'value', now, 12)
-  if (scenario === 'rain') return setWeather(updated, 'rain', now)
   if (scenario === 'disease') return analyze(updated, { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now, 'possible')
+  if (scenario === 'wilting') return analyze(simulateSensor(updated, 'moisture', 'value', now, 12), { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now)
+  if (scenario === 'rain') return setWeather(updated, 'rain', now)
+  if (scenario === 'weather-outage') return setWeather(updated, 'unavailable', now)
+  if (scenario === 'weather-stale') return setWeather(updated, 'stale', now)
+  if (scenario === 'pump-off') return updateDevice(updated, 'pump', 'offline', now)
+  if (scenario === 'sensor-fault') return simulateSensor(updated, 'moisture', 'invalid', now)
   return updateDevice(updated, scenario === 'controller-off' ? 'controller' : 'camera', 'offline', now)
 }
 

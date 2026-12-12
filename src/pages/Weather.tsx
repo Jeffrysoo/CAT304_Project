@@ -45,8 +45,10 @@ export function Weather() {
       const DayIcon = weatherIcons[day.condition]
       return <li key={day.at}><strong>{index === 0 ? 'Today' : dateText(day.at, { weekday: 'long' })}</strong><span><DayIcon size={22} />{day.condition}</span><span>{day.rainChance}% rain</span><span>{rainfall(day.rainfall, units)}</span><strong>{temperature(day.temperature, units)}</strong></li>
     })}</ul> : <EmptyState title="No seven-day forecast" icon={Cloud} />}</Panel>
-    <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="section-block demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
-      <div className="button-row">{([{ mode: 'normal', label: 'Normal forecast' }, { mode: 'rain', label: 'Rain expected' }, { mode: 'unavailable', label: 'Forecast unavailable' }, { mode: 'stale', label: 'Outdated forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} disabled={!state.settings.demo} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
-    </Panel>
+    {state.settings.demo && (
+      <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="section-block demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
+        <div className="button-row">{([{ mode: 'normal', label: 'Normal forecast' }, { mode: 'rain', label: 'Rain expected' }, { mode: 'unavailable', label: 'Forecast unavailable' }, { mode: 'stale', label: 'Outdated forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
+      </Panel>
+    )}
   </>
 }

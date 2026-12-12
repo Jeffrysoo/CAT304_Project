@@ -61,10 +61,11 @@ export function Devices() {
   const { state, change } = useFarm()
   return <>
     <PageHeading title="Devices" description="Monitor connected farm hardware and manage device status." />
-    <Panel title="Device Connection Simulator" subtitle="Test device connection states in any device card below." className="demo-panel" action={<span className="soft-icon"><Wifi size={18} /></span>}>
-      <Button disabled={!state.settings.demo || deviceIds.every(id => state.devices[id].connection === 'online')} onClick={() => change((farm, at) => deviceIds.reduce((next, id) => updateDevice(next, id, 'online', at), farm), 'All devices are online.')}>Restore all connections</Button>
-      {!state.settings.demo && <p className="muted">Enable Demo Mode in Settings to simulate device connections.</p>}
-    </Panel>
-    <div className="device-grid section-block">{deviceIds.map(id => <DeviceCard key={id} id={id} />)}</div>
+    {state.settings.demo && (
+      <Panel title="Device Connection Simulator" subtitle="Test device connection states in any device card below." className="demo-panel" action={<span className="soft-icon"><Wifi size={18} /></span>}>
+        <Button disabled={deviceIds.every(id => state.devices[id].connection === 'online')} onClick={() => change((farm, at) => deviceIds.reduce((next, id) => updateDevice(next, id, 'online', at), farm), 'All devices are online.')}>Restore all connections</Button>
+      </Panel>
+    )}
+    <div className={state.settings.demo ? 'device-grid section-block' : 'device-grid'}>{deviceIds.map(id => <DeviceCard key={id} id={id} />)}</div>
   </>
 }

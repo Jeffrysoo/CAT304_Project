@@ -6,7 +6,7 @@ import { cameraOnline, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
 import { applyLiveHardware } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictSnapshotWithApi } from '../src/services/diseaseApi'
-import { changeSettings, createFarm, demoImageInput, restartFarm, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
+import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
@@ -325,4 +325,34 @@ test('applyLiveHardware updates device connections and sensor readings in Live M
   const disconnected = applyLiveHardware(connected, null, start + 3000)
   assert.equal(deviceConnection(disconnected, 'controller'), 'offline')
   assert.equal(deviceConnection(disconnected, 'soil'), 'offline')
+})
+
+test('categorized demo scenarios apply expected conditions and normal restores all', () => {
+  let farm = createFarm(start)
+  farm = runScenario(farm, 'emergency', start + 1000)
+  assert.equal(farm.emergency, true)
+
+  farm = runScenario(farm, 'wet', start + 2000)
+  assert.equal(getReading(farm, 'moisture', start + 2000), 82)
+
+  farm = runScenario(farm, 'ph-acidic', start + 3000)
+  assert.equal(getReading(farm, 'ph', start + 3000), 4.9)
+
+  farm = runScenario(farm, 'wilting', start + 4000)
+  assert.equal(farm.analyses.find(r => r.kind === 'freshness')?.attention, true)
+
+  farm = runScenario(farm, 'weather-outage', start + 5000)
+  assert.equal(farm.weather.mode, 'unavailable')
+
+  farm = runScenario(farm, 'pump-off', start + 6000)
+  assert.equal(deviceConnection(farm, 'pump'), 'offline')
+
+  farm = runScenario(farm, 'sensor-fault', start + 7000)
+  assert.equal(sensorStatus(farm, 'moisture', start + 7000), 'invalid')
+
+  farm = runScenario(farm, 'normal', start + 8000)
+  assert.equal(farm.emergency, false)
+  assert.equal(farm.weather.mode, 'normal')
+  assert.equal(deviceConnection(farm, 'pump'), 'online')
+  assert.equal(sensorStatus(farm, 'moisture', start + 8000), 'normal')
 })

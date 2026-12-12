@@ -89,7 +89,7 @@ export function Settings() {
           <Toggle label="Run farm simulation" detail="Pausing stops simulated equipment and keeps saved settings and history." checked={config.demo} onChange={demo => change((farm, at) => changeSettings(farm, { ...farm.settings, demo }, at), demo ? 'Demo Mode enabled.' : 'Switched to Live Mode. Unconnected hardware will appear offline.')} />
           <Button icon={Trash2} variant="danger" onClick={() => setReset(true)}>Reset demonstration data</Button>
         </Panel>
-        <DemoPanel />
+        {config.demo && <DemoPanel />}
       </div>
     </div>
     {reset && <ConfirmationDialog title="Reset demonstration data?" description="This clears your saved settings, records, alerts and simulated device changes in this browser and restores the starter farm." confirmLabel="Reset demo data" danger onCancel={() => setReset(false)} onConfirm={() => { change((_, at) => createFarm(at), 'Demonstration data reset.'); setGeneration(generation + 1); setReset(false) }} />}

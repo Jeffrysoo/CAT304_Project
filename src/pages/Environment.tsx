@@ -68,8 +68,8 @@ export function Environment() {
         <SensorChart id={sensor} data={points} range={range} units={units} />
         <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>Connection {titleCase(connection)}</span><span>Last reading {dateText(state.sensors[sensor].at)}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
       </Panel>
-      <div className="grid-two section-block">
-        <Panel title="Sensor Simulator" subtitle={definition.label} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>
+      <div className={state.settings.demo ? 'grid-two section-block' : 'section-block'}>
+        {state.settings.demo && <Panel title="Sensor Simulator" subtitle={definition.label} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>}
         <Panel title="Target Range" subtitle="Set target thresholds in the sensor’s base unit." action={<span className="soft-icon"><Settings2 size={18} /></span>}><ThresholdEditor key={sensor} ids={[sensor]} /></Panel>
       </div>
     </div>

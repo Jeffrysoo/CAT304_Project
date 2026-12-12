@@ -198,7 +198,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
     <div className="button-row panel-footer">
       <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
-      <Button disabled={busy || !state.settings.demo || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>
+      {state.settings.demo && <Button disabled={busy || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>}
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
     {busy && <LoadingSkeleton label={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />}

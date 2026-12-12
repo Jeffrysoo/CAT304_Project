@@ -41,8 +41,8 @@ export function Overview() {
   const skips = state.records.filter(row => row.type === 'rain-skip').length
   const warnings = state.alerts.filter(alert => alert.category === 'Disease' || alert.category === 'Freshness').length
   return <>
-    <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={<Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo controls</Button>} />
-    {showDemo && <DemoPanel onClose={() => setShowDemo(false)} />}
+    <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={state.settings.demo ? <Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo controls</Button> : undefined} />
+    {state.settings.demo && showDemo && <DemoPanel onClose={() => setShowDemo(false)} />}
     <section className="hero" style={{ '--hero-photo': `url("${HERO_IMAGE}")` } as CSSProperties}>
       <div className="hero-content">
         <div className="hero-crop"><Sprout size={15} />{state.settings.crop}<span />{state.settings.farm}</div>
@@ -71,7 +71,7 @@ export function Overview() {
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
         <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture Image</Button>
-        <Button icon={ScanLine} onClick={() => change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'Plant analysis complete.')} disabled={!state.settings.demo || !snapshot}>Analyze Plant</Button>
+        {state.settings.demo && <Button icon={ScanLine} onClick={() => change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'Plant analysis complete.')} disabled={!snapshot}>Analyze Plant</Button>}
         <ActionLink to="/history" icon={Clock3}>View History</ActionLink>
       </div>
     </Panel>
