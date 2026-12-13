@@ -68,7 +68,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       }
       setApiHealth({ ...apiHealthRef.current, ok: true })
       const at = Date.now()
-      applyState(applyAnalysisResults(current.current, results, at, 'AI model'))
+      applyState(applyAnalysisResults(current.current, results, at, 'AI model', Boolean(snapshot.live)))
       setNow(at)
       if (trigger === 'manual') notify('AI plant health analysis complete.')
     } catch {
@@ -229,21 +229,21 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     const newAnalyses = state.analyses.filter(item => {
       if (syncedAnalysisIds.current.has(item.id)) return false
       syncedAnalysisIds.current.add(item.id)
-      return item.source.startsWith('AI model')
+      return item.live === true
     })
     if (newAnalyses.length > 0) void saveAnalysesToSupabase(newAnalyses)
 
     const newRecords = state.records.filter(item => {
       if (syncedRecordIds.current.has(item.id)) return false
       syncedRecordIds.current.add(item.id)
-      return item.source === 'AI model' || !state.settings.demo
+      return item.live === true
     })
     if (newRecords.length > 0) void saveActivityRecordsToSupabase(newRecords)
 
     const newAlerts = state.alerts.filter(item => {
       if (syncedAlertIds.current.has(item.id)) return false
       syncedAlertIds.current.add(item.id)
-      return item.description.startsWith('AI model.') || !state.settings.demo
+      return item.live === true
     })
     if (newAlerts.length > 0) void saveAlertsToSupabase(newAlerts)
   }, [state.analyses, state.records, state.alerts, state.settings.demo])

@@ -48,7 +48,7 @@ export function Overview() {
     try {
       const results = await predictSnapshotWithApi(snapshot, Date.now())
       setApiHealth({ ...apiHealth, ok: true })
-      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', Boolean(snapshot.live)), 'AI plant health analysis complete.')
     } catch {
       setApiHealth({ ok: false })
       change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')

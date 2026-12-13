@@ -60,6 +60,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
       source: String(row.source),
       explanation: String(row.explanation),
       attention: Boolean(row.attention),
+      live: true,
     }))
 
     const snapshots: Snapshot[] = (snapshotsRes.data ?? []).map(row => ({

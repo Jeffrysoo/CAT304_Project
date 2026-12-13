@@ -258,7 +258,7 @@ export function setAlertStatus(state: FarmState, id: string | null, acknowledge 
 export function selectVisibleFarmState(state: FarmState): FarmState {
   if (state.settings.demo) return state
 
-  const records = state.records.filter(row => row.live === true || row.source === 'AI model')
+  const records = state.records.filter(row => row.live === true)
   const devices = Object.fromEntries(
     deviceIds.map(id => [
       id,
@@ -278,9 +278,9 @@ export function selectVisibleFarmState(state: FarmState): FarmState {
     sensors,
     samples: state.samples.filter(sample => sample.live === true),
     snapshots: state.snapshots.filter(snapshot => snapshot.live === true || Boolean(snapshot.imageUrl)),
-    analyses: state.analyses.filter(result => result.source.startsWith('AI model')),
+    analyses: state.analyses.filter(result => result.live === true),
     records,
-    alerts: state.alerts.filter(alert => alert.live === true || alert.description.startsWith('AI model.')),
+    alerts: state.alerts.filter(alert => alert.live === true),
     lastWatering: records.find(row => row.type === 'watering')?.at ?? null,
     lastFertilizing: records.find(row => row.type === 'fertilizer')?.at ?? null,
   }

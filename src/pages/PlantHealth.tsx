@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Camera, CameraOff, ImagePlus, Leaf, ScanLine } from 'lucide-react'
+import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Panel, StatusBadge } from '../components/kit'
@@ -60,7 +60,7 @@ function extractPastedImage(clipboardData: DataTransfer | null): File | null {
 }
 
 function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean) => void }) {
-  const { change, provider, apiHealth, setApiHealth } = useFarm()
+  const { state, change, provider, apiHealth, setApiHealth } = useFarm()
   const [upload, setUpload] = useState<UploadItem | null>(null)
   const [pendingPaste, setPendingPaste] = useState<UploadItem | null>(null)
   const [error, setError] = useState('')
@@ -160,17 +160,26 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     setPendingPaste(null)
     setError('')
   }
-  const startUploaded = async () => {
+  const startUploaded = async (asLive = false) => {
     if (!upload || busy) return
     setBusy(true)
     setError('')
     try {
       const results = await predictImageWithApi(upload.file, upload.input.source, Date.now())
       setApiHealth({ ...apiHealth, ok: true })
-      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
+      const message = asLive
+        ? 'AI analysis saved as live data.'
+        : state.settings.demo
+          ? 'AI test analysis complete (demo data).'
+          : 'Test AI analysis complete. Switch to Demo Mode to view or use Analyze as Live Data.'
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', asLive), message)
     } catch {
       setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+      if (asLive) {
+        setError('Could not reach the AI backend to save live data.')
+      } else {
+        change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+      }
     } finally {
       setBusy(false)
     }
@@ -185,7 +194,8 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     {error && <p className="notice notice--error" role="alert">{error}</p>}
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
     <div className="button-row panel-footer">
-      <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
+      <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded(false) }}>Analyze Image</Button>
+      <Button icon={Database} disabled={busy || validating || !upload} onClick={() => { void startUploaded(true) }}>Analyze as Live Data</Button>
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
     {busy && <LoadingSkeleton label="Running analysis…" />}
@@ -208,6 +218,7 @@ export function PlantHealth() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
+  const [analysisFilter, setAnalysisFilter] = useState<'all' | 'live' | 'demo'>('all')
   useEffect(() => {
     const controller = new AbortController()
     void checkDiseaseApiHealth(controller.signal).then(health => {
@@ -217,8 +228,11 @@ export function PlantHealth() {
   }, [setApiHealth])
   const online = cameraOnline(state)
   const snapshot = state.snapshots.find(item => item.id === selectedId) ?? state.snapshots[0]
-  const freshness = state.analyses.filter(result => result.kind === 'freshness')
-  const disease = state.analyses.filter(result => result.kind === 'disease')
+  const visibleAnalyses = !state.settings.demo || analysisFilter === 'all'
+    ? state.analyses
+    : state.analyses.filter(result => (analysisFilter === 'live' ? result.live === true : !result.live))
+  const freshness = visibleAnalyses.filter(result => result.kind === 'freshness')
+  const disease = visibleAnalyses.filter(result => result.kind === 'disease')
   const saveInterval = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const interval = Number(new FormData(event.currentTarget).get('interval'))
@@ -230,7 +244,7 @@ export function PlantHealth() {
     try {
       const results = await predictSnapshotWithApi(snapshot, Date.now())
       setApiHealth({ ...apiHealth, ok: true })
-      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', Boolean(snapshot.live)), 'AI plant health analysis complete.')
     } catch {
       setApiHealth({ ok: false })
       change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
@@ -258,6 +272,13 @@ export function PlantHealth() {
     <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check leaf freshness and disease" className="section-block">
       <ImageUpload busy={busy} setBusy={setBusy} />
     </Panel>
+    {state.settings.demo && (
+      <div className="filter-tabs section-block" role="group" aria-label="Filter monitoring results">
+        {([['all', 'All Results'], ['live', 'Live Data'], ['demo', 'Demo Data']] as const).map(([value, label]) => (
+          <Button key={value} variant={analysisFilter === value ? 'primary' : 'secondary'} aria-pressed={analysisFilter === value} onClick={() => setAnalysisFilter(value)}>{label}</Button>
+        ))}
+      </div>
+    )}
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
         <Result result={freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />

@@ -476,10 +476,16 @@ test('createFarm populates enough demo history, results, and alerts to fill visi
 test('selectVisibleFarmState hides fake data in Live Mode while keeping live data, and shows both in Demo Mode', () => {
   let farm = createFarm(start)
   farm = addLiveSnapshot(farm, 'https://example.supabase.co/snap.jpg', 'esp32-live.jpg', start + 1000)
+  // Default uploaded image analysis (fake/test data, live = false)
+  farm = applyAnalysisResults(farm, [{
+    id: 'ai-upload-demo', kind: 'disease', label: 'Tomato · Healthy', score: 92, at: start + 1200,
+    source: 'AI model · uploaded.jpg', explanation: 'Healthy', attention: false,
+  }], start + 1200, 'AI model', false)
+  // Real-data analysis (live = true)
   farm = applyAnalysisResults(farm, [{
     id: 'ai-fresh-1', kind: 'freshness', label: 'Fresh', score: 95, at: start + 1500,
     source: 'AI model · esp32-live.jpg', explanation: 'Model confidence is 95%.', attention: false,
-  }], start + 1500, 'AI model')
+  }], start + 1500, 'AI model', true)
 
   let liveMode = changeSettings(farm, { ...farm.settings, demo: false }, start + 2000)
   liveMode = applyLiveHardware(liveMode, {
@@ -500,7 +506,7 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   assert.equal(liveVisible.snapshots[0].filename, 'esp32-live.jpg')
   assert.equal(liveVisible.analyses.length, 1)
   assert.equal(liveVisible.analyses[0].id, 'ai-fresh-1')
-  assert.equal(liveVisible.records.every(r => r.live === true || r.source === 'AI model'), true)
+  assert.equal(liveVisible.records.every(r => r.live === true), true)
   assert.equal(liveVisible.alerts.length, 0)
   assert.equal(liveVisible.lastWatering, null)
   assert.equal(liveVisible.lastFertilizing, null)
@@ -511,7 +517,8 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   const demoVisible = selectVisibleFarmState(backToDemo)
   assert.ok(demoVisible.samples.length > 1)
   assert.ok(demoVisible.snapshots.length > 1)
-  assert.ok(demoVisible.analyses.length > 1)
+  assert.ok(demoVisible.analyses.some(item => item.id === 'ai-upload-demo'))
+  assert.ok(demoVisible.analyses.some(item => item.id === 'ai-fresh-1'))
   assert.ok(demoVisible.alerts.length >= 3)
   assert.ok(demoWeather.forecast(demoVisible) !== null)
 })

@@ -26,12 +26,14 @@ export function applyAnalysisResults(
   results: AnalysisResult[],
   now: number,
   historySource: FarmState['records'][number]['source'] = 'Demo analysis',
+  live = false,
 ): FarmState {
   const isAi = historySource === 'AI model'
   return results.reduce((next, result) => {
+    const isLive = result.live ?? live
     const key = `analysis-${result.kind}`
-    const updated = record({ ...next, analyses: [result, ...next.analyses].slice(0, 150) }, {
-      at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: historySource, description: result.explanation,
+    const updated = record({ ...next, analyses: [{ ...result, live: isLive }, ...next.analyses].slice(0, 150) }, {
+      at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: historySource, description: result.explanation, live: isLive,
     })
     if (!result.attention) return result.score === null ? updated : resolveCondition(updated, key)
     return addAlert(updated, {
@@ -42,6 +44,7 @@ export function applyAnalysisResults(
       severity: 'warning',
       at: now,
       route: '/plant-health',
+      live: isLive,
     })
   }, state)
 }
