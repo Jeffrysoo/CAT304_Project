@@ -35,6 +35,6 @@ export function ThresholdEditor({ ids }: { ids: readonly SensorId[] }) {
         </div>
       </fieldset>
     })}
-    <Button icon={Save} variant="primary" type="submit">Save targets</Button>
+    <Button icon={Save} variant="primary" type="submit">Save Targets</Button>
   </form>
 }

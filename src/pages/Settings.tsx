@@ -67,7 +67,7 @@ export function Settings() {
                   {LOCATIONS.map(location => <option key={location}>{location}</option>)}
                 </select></label>
                 <label>Display units<select name="units" defaultValue={config.units}><option value="metric">Metric · Celsius</option><option value="imperial">Imperial · Fahrenheit</option></select></label>
-              </div><Button type="submit" variant="primary" icon={Save}>Save farm details</Button>
+              </div><Button type="submit" variant="primary" icon={Save}>Save Farm Details</Button>
             </form>
           </Panel>
           <Panel title="Notifications" subtitle="Critical messages always appear as unread.">
@@ -81,10 +81,10 @@ export function Settings() {
             <form className="form-stack" onSubmit={saveIntervals}><div className="form-grid">
               <label>Sensor interval (seconds)<input type="number" name="readings" min="5" max="3600" step="1" defaultValue={config.readingInterval} required /></label>
               <label>Camera interval (minutes)<input type="number" name="camera" min="1" max="1440" step="1" defaultValue={config.cameraInterval} required /></label>
-            </div><Button type="submit" variant="primary" icon={Save}>Save intervals</Button></form>
+            </div><Button type="submit" variant="primary" icon={Save}>Save Intervals</Button></form>
           </Panel>
           <Panel title="Freshness Labels" subtitle="Provisional classes for future model configuration.">
-            <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save labels</Button></form>
+            <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save Labels</Button></form>
           </Panel>
           <Panel title="Irrigation Rules"><IrrigationToggle /><IrrigationEditor /></Panel>
           <Panel title="Fertilization Schedules"><ScheduleEditor /></Panel>
@@ -93,11 +93,11 @@ export function Settings() {
       <div id="demo" className="scroll-target stack">
         <Panel title="Demo Mode" subtitle="The simulation provides sample readings, forecasts, camera snapshots and actuator activity.">
           <Toggle label="Run farm simulation" detail="Pausing stops simulated equipment and keeps saved settings and history." checked={config.demo} onChange={demo => change((farm, at) => changeSettings(farm, { ...farm.settings, demo }, at), demo ? 'Demo Mode enabled.' : 'Switched to Live Mode. Unconnected hardware will appear offline.')} />
-          <Button icon={Trash2} variant="danger" onClick={() => setReset(true)}>Reset demonstration data</Button>
+          <Button icon={Trash2} variant="danger" onClick={() => setReset(true)}>Reset Demonstration Data</Button>
         </Panel>
         {config.demo && <DemoPanel />}
       </div>
     </div>
-    {reset && <ConfirmationDialog title="Reset demonstration data?" description="This clears your saved settings, records, alerts and simulated device changes in this browser and restores the starter farm." confirmLabel="Reset demo data" danger onCancel={() => setReset(false)} onConfirm={() => { change((_, at) => createFarm(at), 'Demonstration data reset.'); setGeneration(generation + 1); setReset(false) }} />}
+    {reset && <ConfirmationDialog title="Reset Demonstration Data?" description="This clears your saved settings, records, alerts and simulated device changes in this browser and restores the starter farm." confirmLabel="Reset Demo Data" danger onCancel={() => setReset(false)} onConfirm={() => { change((_, at) => createFarm(at), 'Demonstration data reset.'); setGeneration(generation + 1); setReset(false) }} />}
   </>
 }

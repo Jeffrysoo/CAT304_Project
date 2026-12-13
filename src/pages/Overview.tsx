@@ -41,7 +41,7 @@ export function Overview() {
   const skips = state.records.filter(row => row.type === 'rain-skip').length
   const warnings = state.alerts.filter(alert => alert.category === 'Disease' || alert.category === 'Freshness').length
   return <>
-    <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={state.settings.demo ? <Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo controls</Button> : undefined} />
+    <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={state.settings.demo ? <Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo Controls</Button> : undefined} />
     {state.settings.demo && showDemo && <DemoPanel onClose={() => setShowDemo(false)} />}
     <section className="hero" style={{ '--hero-photo': `url("${HERO_IMAGE}")` } as CSSProperties}>
       <div className="hero-content">
@@ -54,7 +54,7 @@ export function Overview() {
       </div>
     </section>
     <section className="section-block" aria-labelledby="environment-heading">
-      <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Live sensor readings and configured target ranges</p></div><ActionLink to="/environment">View environment</ActionLink></div>
+      <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Live sensor readings and configured target ranges</p></div><ActionLink to="/environment">View Environment</ActionLink></div>
       <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
     </section>
     <div className="grid-wide section-block">
@@ -64,7 +64,7 @@ export function Overview() {
       </Panel>
       <Panel title="Plant Camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Offline'}</StatusBadge>}>
         <CameraPreview snapshot={snapshot} online={cameraOnline(state)} compact />
-        <div className="button-row panel-footer"><ActionLink to="/plant-health" icon={Camera}>Open camera</ActionLink></div>
+        <div className="button-row panel-footer"><ActionLink to="/plant-health" icon={Camera}>Open Camera</ActionLink></div>
       </Panel>
     </div>
     <Panel title="Quick Actions" className="section-block">
@@ -78,8 +78,8 @@ export function Overview() {
     <div className="grid-two section-block"><PlantHealthCard state={state} /><WeatherCard state={state} now={now} />
       <Panel title="Automation" subtitle="Irrigation and fertilizer controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Offline' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
       <ReservoirCard state={state} now={now} />
-      <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
-      <Panel title="Recent Activity" action={<ActionLink to="/history">View activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
+      <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View Alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
+      <Panel title="Recent Activity" action={<ActionLink to="/history">View Activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
     </div>
     <Panel title="Sustainability Overview" subtitle="Resource totals supporting SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
       <dl className="sustainability-grid">

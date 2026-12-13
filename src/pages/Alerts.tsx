@@ -15,7 +15,7 @@ export function Alerts() {
   const unread = state.alerts.filter(alert => !alert.read).length
   const alerts = state.alerts.filter(alert => (category === 'all' || alert.category === category) && (severity === 'all' || alert.severity === severity) && (!unreadOnly || !alert.read))
   return <>
-    <PageHeading title="Alerts" description="Review farm conditions, plant health warnings and equipment events." action={<Button icon={CheckCheck} variant="primary" disabled={unread === 0} onClick={() => change(farm => setAlertStatus(farm, null), 'All notifications marked as read.')}>Mark all as read</Button>} />
+    <PageHeading title="Alerts" description="Review farm conditions, plant health warnings and equipment events." action={<Button icon={CheckCheck} variant="primary" disabled={unread === 0} onClick={() => change(farm => setAlertStatus(farm, null), 'All notifications marked as read.')}>Mark All as Read</Button>} />
     <Panel title="Alert Centre" subtitle={`${unread} unread · ${alerts.length} matching`}>
       <div className="filter-line form-grid">
         <label>Category<select value={category} onChange={event => setCategory(event.target.value as AlertCategory | 'all')}><option value="all">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>

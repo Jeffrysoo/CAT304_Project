@@ -27,7 +27,7 @@ export function Automation() {
   return <>
     <PageHeading title="Automation" description="Manage watering and fertilizer schedules with built-in safety controls." />
     <section className={`safety-banner ${state.emergency ? 'safety-banner--active' : ''}`}><span className="soft-icon">{state.emergency ? <ShieldAlert /> : <ShieldCheck />}</span><div><h2>{state.emergency ? 'Emergency Stop Active' : 'Actuator Safety'}</h2><p>{state.emergency ? 'New actuator starts are blocked until you clear the stop.' : 'Stop the pump and fertilizer dispenser at any time.'}</p></div>
-      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} onClick={() => change((farm, at) => setEmergency(farm, !farm.emergency, at), state.emergency ? 'Emergency stop cleared.' : 'Emergency stop activated.')}>{state.emergency ? 'Clear emergency stop' : 'Emergency stop'}</Button></section>
+      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} onClick={() => change((farm, at) => setEmergency(farm, !farm.emergency, at), state.emergency ? 'Emergency stop cleared.' : 'Emergency stop activated.')}>{state.emergency ? 'Clear Emergency Stop' : 'Emergency Stop'}</Button></section>
     <div className="grid-two section-block">
       <AutomationControl name="Irrigation Control" description="Water pump" status={pump}>
         <IrrigationToggle />
@@ -44,7 +44,7 @@ export function Automation() {
           <div><dt>Last fertilization</dt><dd>{dateText(state.lastFertilizing)}</dd></div>
           <div><dt>Next scheduled fertilization</dt><dd>{nextFertilizer ? dateText(nextFertilizer.at) : 'No session scheduled'}</dd></div>
         </dl>
-        <div className="button-row"><Button icon={FlaskConical} variant="primary" disabled={!fertilizerDecision.allowed} onClick={() => setPending('dispenser')}>Dispense Fertilizer</Button><Button icon={CircleStop} onClick={() => execute('dispenser', 'stop')}>Stop dispensing</Button></div>
+        <div className="button-row"><Button icon={FlaskConical} variant="primary" disabled={!fertilizerDecision.allowed} onClick={() => setPending('dispenser')}>Dispense Fertilizer</Button><Button icon={CircleStop} onClick={() => execute('dispenser', 'stop')}>Stop Dispensing</Button></div>
         {!fertilizerDecision.allowed && dispenser !== 'Dispensing' && <p className="muted">{fertilizerDecision.message}</p>}
       </AutomationControl>
     </div>

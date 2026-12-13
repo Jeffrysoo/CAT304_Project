@@ -16,7 +16,7 @@ export function Weather() {
   const units = state.settings.units
   const timeZone = forecast?.timeZone ?? state.settings.locationCoordinates?.timeZone
   const isLive = state.weather.mode === 'normal' && state.weather.live?.location === state.settings.location && !outdated
-  const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated forecast' : state.weather.mode === 'rain' ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
+  const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated Forecast' : state.weather.mode === 'rain' ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
   return <>
     <PageHeading title="Weather" description="Plan irrigation around local weather conditions and rain forecasts." action={
       <WeatherLocationPicker location={state.settings.location} onSelect={(location, locationCoordinates) => {
@@ -25,11 +25,11 @@ export function Weather() {
     } />
     {state.settings.demo && (
       <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
-        <div className="button-row">{([{ mode: 'normal', label: 'Normal forecast' }, { mode: 'rain', label: 'Rain expected' }, { mode: 'unavailable', label: 'Forecast unavailable' }, { mode: 'stale', label: 'Outdated forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
+        <div className="button-row">{([{ mode: 'normal', label: 'Normal Forecast' }, { mode: 'rain', label: 'Rain Expected' }, { mode: 'unavailable', label: 'Forecast Unavailable' }, { mode: 'stale', label: 'Outdated Forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
       </Panel>
     )}
     <section className="weather-hero">
-      <div><p><MapPin size={17} />{state.settings.location}</p><h2>{forecast ? temperature(forecast.temperature, units) : '—'}</h2><strong>{forecast?.condition ?? 'Forecast unavailable'}</strong><span>{forecast ? `Updated ${dateText(forecast.updatedAt)} MYT` : 'No forecast data available'}</span></div>
+      <div><p><MapPin size={17} />{state.settings.location}</p><h2>{forecast ? temperature(forecast.temperature, units) : '—'}</h2><strong>{forecast?.condition ?? 'Forecast Unavailable'}</strong><span>{forecast ? `Updated ${dateText(forecast.updatedAt)} MYT` : 'No forecast data available'}</span></div>
       <Icon size={116} strokeWidth={1.05} aria-hidden="true" /><StatusBadge tone={outdated ? 'warning' : forecast ? 'normal' : 'unavailable'}>{badgeText}</StatusBadge>
     </section>
     <div className="grid-two section-block">

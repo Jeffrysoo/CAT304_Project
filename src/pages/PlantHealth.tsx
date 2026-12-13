@@ -180,7 +180,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
       {upload ? <img src={upload.url} alt="Selected plant image preview" /> : <ImagePlus size={30} strokeWidth={1.5} aria-hidden="true" />}
       <div><strong>{upload ? upload.input.source : 'Drop or paste a plant image here'}</strong><p>JPEG, PNG or WebP up to 8 MB · Ctrl+V supported</p></div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choose plant image" onChange={event => { void pick(event.target.files?.[0]); event.target.value = '' }} />
-      <Button onClick={() => input.current?.click()} disabled={busy}>{upload ? 'Choose another' : 'Choose image'}</Button>
+      <Button onClick={() => input.current?.click()} disabled={busy}>{upload ? 'Choose Another' : 'Choose Image'}</Button>
     </div>
     {error && <p className="notice notice--error" role="alert">{error}</p>}
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
@@ -246,7 +246,7 @@ export function PlantHealth() {
         <div className="camera-controls">
           {!online && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
           <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || !state.settings.demo} onClick={() => { setSelectedId(null); run((farm, at) => provider.camera.capture(farm, at)) }}>Capture Image</Button><Button icon={RefreshCw} disabled={!online || !state.settings.demo} onClick={() => { setSelectedId(null); run((farm, at) => provider.camera.refresh(farm, at)) }}>Refresh</Button></div>
-          <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save interval</Button></form>
+          <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save Interval</Button></form>
           <h3 className="subheading">Image Gallery</h3>
           {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.image ? HERO_IMAGE : CAMERA_IMAGE} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
           <div className="button-row panel-footer">

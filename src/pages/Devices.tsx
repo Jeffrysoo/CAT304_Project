@@ -52,7 +52,7 @@ function DeviceCard({ id }: { id: DeviceId }) {
           <p className="muted">Connection status is detected automatically in Live Mode.</p>
         </>
       )}
-      <div className="button-row"><Button type="submit" variant="primary">Save device</Button><Button onClick={() => setEditing(false)}>Cancel</Button></div>
+      <div className="button-row"><Button type="submit" variant="primary">Save Device</Button><Button onClick={() => setEditing(false)}>Cancel</Button></div>
     </form> : <Button icon={Settings2} onClick={() => setEditing(true)} aria-label={`Configure ${device.label}`}>Configure</Button>}
   </article>
 }
@@ -63,7 +63,7 @@ export function Devices() {
     <PageHeading title="Devices" description="Monitor connected farm hardware and manage device status." />
     {state.settings.demo && (
       <Panel title="Device Connection Simulator" subtitle="Test device connection states in any device card below." className="demo-panel" action={<span className="soft-icon"><Wifi size={18} /></span>}>
-        <Button disabled={deviceIds.every(id => state.devices[id].connection === 'online')} onClick={() => change((farm, at) => deviceIds.reduce((next, id) => updateDevice(next, id, 'online', at), farm), 'All devices are online.')}>Restore all connections</Button>
+        <Button disabled={deviceIds.every(id => state.devices[id].connection === 'online')} onClick={() => change((farm, at) => deviceIds.reduce((next, id) => updateDevice(next, id, 'online', at), farm), 'All devices are online.')}>Restore All Connections</Button>
       </Panel>
     )}
     <div className={state.settings.demo ? 'device-grid section-block' : 'device-grid'}>{deviceIds.map(id => <DeviceCard key={id} id={id} />)}</div>

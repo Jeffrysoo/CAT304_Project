@@ -76,7 +76,7 @@ export function AlertCard({ alert, onRead, onAcknowledge, compact = false }: { a
     <p>{alert.description}</p><small>{dateText(alert.at)}{compact ? '' : ` · ${alert.category}`}</small></div>
     {!compact && <div className="alert-actions"><StatusBadge tone={alert.severity}>{titleCase(alert.severity)}</StatusBadge>
     {alert.acknowledged ? <small>Acknowledged</small> : alert.severity !== 'info' && <Button variant="plain" onClick={onAcknowledge}>Acknowledge</Button>}
-    {!alert.read && <Button variant="plain" onClick={onRead}>Mark as read</Button>}</div>}
+    {!alert.read && <Button variant="plain" onClick={onRead}>Mark as Read</Button>}</div>}
   </article>
 }
 

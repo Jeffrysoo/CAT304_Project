@@ -26,7 +26,7 @@ function SensorSimulator({ id }: { id: SensorId }) {
   return <form className="form-stack" onSubmit={apply}>
     <div className="form-grid"><label>Reading mode<select value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="value">Manual reading</option><option value="auto">Automatic readings</option><option value="invalid">Invalid reading</option><option value="missing">Missing reading</option><option value="stale">Stale reading</option></select></label>
     {mode === 'value' && <label>Manual value ({definition.unit})<input type="number" name="value" min={definition.floor} max={definition.limit} step="any" defaultValue={Number((state.sensors[id].value ?? definition.initial).toFixed(1))} required /></label>}</div>
-    <Button icon={FlaskConical} variant="primary" type="submit" disabled={!state.settings.demo}>Apply reading</Button>
+    <Button icon={FlaskConical} variant="primary" type="submit" disabled={!state.settings.demo}>Apply Reading</Button>
     <p className="muted">{state.settings.demo ? 'Switch back to automatic readings to resume normal sensor drift.' : 'Enable Demo Mode in Settings to change readings.'}</p>
   </form>
 }
