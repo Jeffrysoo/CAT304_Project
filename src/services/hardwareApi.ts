@@ -1,10 +1,10 @@
 import { DAY, deviceIds, SENSORS } from '../data/farm'
-import { sensorIds, type FarmState, type LiveHardwareEvent, type LiveHardwareSnapshot, type SensorSample } from '../types/farm'
+import { sensorIds, type FarmState, type LiveHardwareEvent, type LiveHardwareSnapshot, type SensorId, type SensorSample, type SensorStatus } from '../types/farm'
 import { deviceConnection } from './devices'
 import { DISEASE_API_URL } from './diseaseApi'
 import { appendSample } from './history'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
-import { getReading } from './sensors'
+import { getReading, sensorStatus } from './sensors'
 import { enqueueRemoteCommandToSupabase, isSupabaseConfigured, type RemoteCommand } from './supabase'
 import { rainExpected, WEATHER_MAX_AGE } from './weather'
 
@@ -291,14 +291,16 @@ function ingestHardwareEvents(state: FarmState, events: LiveHardwareEvent[] | un
   return next
 }
 
-function syncLiveDeviceAlerts(state: FarmState, now: number): FarmState {
-  if (state.settings.demo) return state
-  let next = state
+function syncLiveDeviceAlerts(prevState: FarmState, nextState: FarmState, now: number): FarmState {
+  if (nextState.settings.demo) return nextState
+  let next = nextState
   for (const id of deviceIds) {
     const key = `live-device-${id}`
-    if (deviceConnection(next, id) === 'online') {
+    const prevConn = deviceConnection(prevState, id)
+    const nextConn = deviceConnection(next, id)
+    if (nextConn === 'online') {
       next = resolveCondition(next, key)
-    } else {
+    } else if (prevConn === 'online') {
       next = addAlert(next, {
         key,
         at: now,
@@ -320,9 +322,14 @@ export function applyLiveHardware(
   now: number,
   appendToSamples = true,
 ): FarmState {
+  const previousStatuses: Partial<Record<SensorId, SensorStatus>> = {}
+  for (const id of sensorIds) {
+    previousStatuses[id] = sensorStatus(state, id, now)
+  }
+
   if (!snapshot) {
     const base = state.liveHardware == null ? state : { ...state, liveHardware: null }
-    return sensorAlerts(syncLiveDeviceAlerts(base, now), now)
+    return sensorAlerts(syncLiveDeviceAlerts(state, base, now), now, previousStatuses)
   }
 
   const devices = { ...state.devices }
@@ -360,5 +367,5 @@ export function applyLiveHardware(
     next = appendSample(next, { at: now, values, live: true })
   }
   next = ingestHardwareEvents(next, snapshot.events)
-  return sensorAlerts(syncLiveDeviceAlerts(next, now), now)
+  return sensorAlerts(syncLiveDeviceAlerts(state, next, now), now, previousStatuses)
 }

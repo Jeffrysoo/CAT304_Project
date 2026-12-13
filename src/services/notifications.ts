@@ -1,5 +1,5 @@
 import { SENSORS } from '../data/farm'
-import { sensorIds, type Alert, type FarmState } from '../types/farm'
+import { sensorIds, type Alert, type FarmState, type SensorId, type SensorStatus } from '../types/farm'
 import { makeId, numberText } from '../utils/format'
 import { sensorStatus } from './sensors'
 
@@ -15,7 +15,11 @@ export function resolveCondition(state: FarmState, key: string) {
   return { ...state, alerts: state.alerts.map(alert => alert.key === key ? { ...alert, resolved: true } : alert) }
 }
 
-export function sensorAlerts(state: FarmState, now: number) {
+export function sensorAlerts(
+  state: FarmState,
+  now: number,
+  previousStatuses?: Partial<Record<SensorId, SensorStatus>>,
+) {
   return sensorIds.reduce((next, id) => {
     const status = sensorStatus(next, id, now)
     const { label, unit } = SENSORS[id]
@@ -38,6 +42,7 @@ export function sensorAlerts(state: FarmState, now: number) {
     for (const alert of next.alerts) {
       if (alert.key?.startsWith(prefix) && alert.key !== key && !alert.resolved) next = resolveCondition(next, alert.key)
     }
+    if (previousStatuses && previousStatuses[id] === status) return next
     return condition ? addAlert(next, { ...condition, key, live: !state.settings.demo }) : next
   }, state)
 }

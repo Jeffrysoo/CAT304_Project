@@ -428,7 +428,7 @@ test('applyLiveHardware updates device connections and sensor readings in Live M
   assert.equal(deviceConnection(connected, 'pump'), 'online')
   assert.equal(deviceConnection(connected, 'camera'), 'offline')
   assert.equal(getReading(connected, 'moisture', start + 2000), 38.5)
-  assert.ok(connected.alerts.some(a => a.key === 'live-device-camera' && !a.resolved && a.live))
+  assert.ok(!connected.alerts.some(a => a.key === 'live-device-camera' && !a.resolved))
   assert.ok(!connected.alerts.some(a => a.key === 'live-device-controller' && !a.resolved))
 
   const disconnected = applyLiveHardware(connected, null, start + 3000)
@@ -579,7 +579,7 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   assert.equal(liveVisible.analyses[0].id, 'ai-fresh-1')
   assert.equal(liveVisible.records.every(r => r.live === true), true)
   assert.ok(liveVisible.alerts.every(a => a.live === true))
-  assert.ok(liveVisible.alerts.some(a => a.key === 'live-device-pump' && !a.resolved))
+  assert.equal(liveVisible.alerts.length, 0)
   assert.equal(liveVisible.lastWatering, null)
   assert.equal(liveVisible.lastFertilizing, null)
   assert.equal(liveVisible.devices.pump.lastSeen, null)
@@ -666,6 +666,24 @@ test('Live Mode telemetry generates and resolves Environment, Low reservoir, and
   assert.ok(moistureAlert && moistureAlert.category === 'Environment' && moistureAlert.severity === 'warning' && moistureAlert.live)
   assert.ok(reservoirAlert && reservoirAlert.category === 'Low reservoir' && reservoirAlert.severity === 'critical' && reservoirAlert.live)
   assert.ok(tempFaultAlert && tempFaultAlert.category === 'System' && tempFaultAlert.severity === 'warning' && tempFaultAlert.live)
+
+  const repeatedPoll = applyLiveHardware(alerted, {
+    timestamp: start + 2500,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 2500 },
+      soil: { connection: 'online', last_seen: start + 2500 },
+      reservoir: { connection: 'online', last_seen: start + 2500 },
+      climate: { connection: 'online', last_seen: start + 2500 },
+    },
+    sensors: {
+      moisture: { value: 19, at: start + 2500 },
+      reservoir: { value: 12, at: start + 2500 },
+      temperature: { value: 999, at: start + 2500 },
+    },
+    actuators: {},
+  }, start + 2500)
+  assert.equal(repeatedPoll.alerts.filter(a => a.key === 'live-sensor-temperature-invalid').length, 1)
 
   const recovered = applyLiveHardware(alerted, {
     timestamp: start + 3000,
