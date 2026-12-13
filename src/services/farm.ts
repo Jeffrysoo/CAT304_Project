@@ -10,6 +10,32 @@ import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { demoSensors, refreshSensors } from './sensors'
 import { sameForecastLocation } from './weather'
 
+const FRESHNESS_SEEDS: Array<{ minutes: number; labelIndex: 0 | 1; score: number; attention: boolean; explanation: string }> = [
+  { minutes: 26, labelIndex: 0, score: 96, attention: false, explanation: 'Foliage appears fresh and healthy.' },
+  { minutes: 8 * 60, labelIndex: 0, score: 95, attention: false, explanation: 'Leaves show crisp turgor and even color.' },
+  { minutes: 24 * 60, labelIndex: 0, score: 94, attention: false, explanation: 'Foliage appears fresh and healthy.' },
+  { minutes: 2 * 24 * 60, labelIndex: 1, score: 74, attention: true, explanation: 'Minor afternoon leaf droop observed; recovered after watering.' },
+  { minutes: 3 * 24 * 60, labelIndex: 0, score: 93, attention: false, explanation: 'Leaves remain hydrated with no wilting.' },
+  { minutes: 4 * 24 * 60, labelIndex: 0, score: 91, attention: false, explanation: 'Foliage appears fresh and healthy.' },
+  { minutes: 6 * 24 * 60, labelIndex: 0, score: 92, attention: false, explanation: 'Baseline weekly check showed fresh foliage.' },
+]
+
+function seedFreshnessAnalyses(now: number, labels: Settings['freshnessLabels']): AnalysisResult[] {
+  return FRESHNESS_SEEDS.map((entry, index) => ({
+    id: `seed-fresh-${index}`,
+    kind: 'freshness',
+    label: labels[entry.labelIndex],
+    score: entry.score,
+    at: now - entry.minutes * MINUTE,
+    source: 'Demo camera',
+    explanation: entry.explanation,
+    attention: entry.attention,
+  }))
+}
+
+const WATERING_SEED_MINUTES = [28 * 1440, 21 * 1440, 14 * 1440, 7 * 1440, 2 * 1440, 180]
+const FERTILIZER_SEED_DAYS = [28, 21, 14, 7, 2]
+
 const DISEASE_SEEDS: Array<{ minutes: number; label: string; score: number; attention: boolean; explanation: string }> = [
   { minutes: 26, label: 'Healthy', score: 96, attention: false, explanation: 'Continue routine visual checks and capture another image if appearance changes.' },
   { minutes: 8 * 60, label: 'Healthy', score: 94, attention: false, explanation: 'Leaves show even coloration with no visible blight or spotting.' },
@@ -48,23 +74,26 @@ export function createFarm(now: number): FarmState {
   let state: FarmState = {
     version: 1, settings, sensors, devices, samples,
     snapshots: [12, 57, 102].map((minutes, index) => ({ id: 'seed-image-' + index, at: now - minutes * MINUTE, image: index % 2 })),
-    analyses: [26, 24 * 60, 2 * 24 * 60, 4 * 24 * 60].map((minutes, index) => ({
-      id: 'seed-fresh-' + index, kind: 'freshness', label: settings.freshnessLabels[0], score: [96, 94, 95, 91][index],
-      at: now - minutes * MINUTE, source: 'Demo camera', explanation: 'Foliage appears fresh and healthy.', attention: false,
-    })),
+    analyses: seedFreshnessAnalyses(now, settings.freshnessLabels),
     alerts: [], records: [], weather: { mode: 'normal', updatedAt: now - 5 * MINUTE },
     pump: null, dispenser: null, lastWatering: now - 3 * HOUR, lastFertilizing: now - 2 * DAY,
     fertilizerRuns: {}, emergency: false, lastSensorTick: now, lastCameraTick: now - 12 * MINUTE, rainHold: false,
   }
   state.analyses.push(...seedDiseaseAnalyses(now))
   for (const result of state.analyses) state = record(state, { at: result.at, type: result.kind, value: result.score ?? result.label, status: result.label, source: 'Demo analysis', description: result.explanation })
-  for (const minutes of [28 * 1440, 12 * 1440, 5 * 1440, 180]) {
+  for (const minutes of WATERING_SEED_MINUTES) {
     const at = now - minutes * MINUTE
     state = record(state, { at, type: 'watering', value: 'Started', status: 'Completed', source: 'Automation', description: 'Automatic irrigation session.' })
     state = record(state, { at: at + 15_000, type: 'water', value: 1.125, status: 'Estimated', source: 'Automation', description: 'Estimated water use in litres.' })
   }
-  state = record(state, { at: now - 2 * DAY, type: 'fertilizer', value: 12, status: 'Estimated', source: 'Automation', description: 'Estimated fertilizer use in mL.' })
-  state = record(state, { at: now - 12 * MINUTE, type: 'camera', value: 'Snapshot', status: 'Captured', source: 'Demo camera', description: 'Plant image captured.' })
+  for (const days of FERTILIZER_SEED_DAYS) {
+    state = record(state, { at: now - days * DAY, type: 'fertilizer', value: 12, status: 'Estimated', source: 'Automation', description: 'Scheduled weekly fertilizer dosage.' })
+  }
+  for (const minutes of [12, 57, 102]) {
+    state = record(state, { at: now - minutes * MINUTE, type: 'camera', value: 'Snapshot', status: 'Captured', source: 'Demo camera', description: 'Plant image captured.' })
+  }
+  state = addAlert(state, { at: now - 3 * DAY, title: 'Weekly camera check saved', description: 'Scheduled canopy snapshot archived.', severity: 'info', category: 'System', route: '/plant-health' })
+  state = addAlert(state, { at: now - 2 * DAY, title: 'Fertilization cycle complete', description: 'Scheduled weekly fertilizer dosage dispensed.', severity: 'info', category: 'Fertilization', route: '/automation' })
   state = addAlert(state, { at: now - 3 * HOUR, title: 'Irrigation cycle complete', description: 'Morning watering session completed.', severity: 'info', category: 'Irrigation', route: '/automation' })
   state = addAlert(state, { at: now - 25 * MINUTE, title: 'Plant health check complete', description: 'Latest camera analysis shows healthy foliage.', severity: 'info', category: 'System', route: '/plant-health' })
   return { ...state, records: [...state.records].sort((a, b) => b.at - a.at) }
@@ -76,18 +105,46 @@ export function restartFarm(state: FarmState, now: number) {
   const existingIds = new Set(restarted.analyses.map(result => result.id))
   const existingSeed = restarted.analyses.find(result => result.id === 'seed-disease')
   const anchor = existingSeed ? Math.min(now, existingSeed.at + 26 * MINUTE) : now
-  const backfill = seedDiseaseAnalyses(anchor).slice(1).filter(result => !existingIds.has(result.id))
+  const backfill = [
+    ...seedDiseaseAnalyses(anchor).slice(1).filter(result => !existingIds.has(result.id)),
+    ...seedFreshnessAnalyses(anchor, restarted.settings.freshnessLabels).filter(result => !existingIds.has(result.id)),
+  ]
   if (backfill.length > 0) {
     const analyses = [...restarted.analyses, ...backfill].sort((a, b) => b.at - a.at)
     restarted = { ...restarted, analyses }
     for (const item of backfill) {
       restarted = record(restarted, {
-        at: item.at, type: 'disease', value: item.score ?? item.label, status: item.label, source: 'Demo analysis', description: item.explanation,
+        at: item.at, type: item.kind, value: item.score ?? item.label, status: item.label, source: 'Demo analysis', description: item.explanation,
       })
     }
-    restarted = { ...restarted, records: [...restarted.records].sort((a, b) => b.at - a.at) }
   }
-  return restarted
+  const existingWatering = restarted.records.filter(r => r.type === 'watering')
+  if (existingWatering.length < 5) {
+    for (const minutes of WATERING_SEED_MINUTES) {
+      const at = now - minutes * MINUTE
+      if (existingWatering.some(r => Math.abs(r.at - at) < HOUR)) continue
+      restarted = record(restarted, { at, type: 'watering', value: 'Started', status: 'Completed', source: 'Automation', description: 'Automatic irrigation session.' })
+      restarted = record(restarted, { at: at + 15_000, type: 'water', value: 1.125, status: 'Estimated', source: 'Automation', description: 'Estimated water use in litres.' })
+    }
+  }
+  const existingFertilizer = restarted.records.filter(r => r.type === 'fertilizer')
+  if (existingFertilizer.length < 5) {
+    for (const days of FERTILIZER_SEED_DAYS) {
+      const at = now - days * DAY
+      if (existingFertilizer.some(r => Math.abs(r.at - at) < 12 * HOUR)) continue
+      restarted = record(restarted, { at, type: 'fertilizer', value: 12, status: 'Estimated', source: 'Automation', description: 'Scheduled weekly fertilizer dosage.' })
+    }
+  }
+  if (restarted.alerts.length < 3) {
+    const existingTitles = new Set(restarted.alerts.map(a => a.title))
+    if (!existingTitles.has('Fertilization cycle complete')) {
+      restarted = addAlert(restarted, { at: now - 2 * DAY, title: 'Fertilization cycle complete', description: 'Scheduled weekly fertilizer dosage dispensed.', severity: 'info', category: 'Fertilization', route: '/automation' })
+    }
+    if (!existingTitles.has('Weekly camera check saved')) {
+      restarted = addAlert(restarted, { at: now - 3 * DAY, title: 'Weekly camera check saved', description: 'Scheduled canopy snapshot archived.', severity: 'info', category: 'System', route: '/plant-health' })
+    }
+  }
+  return { ...restarted, records: [...restarted.records].sort((a, b) => b.at - a.at) }
 }
 
 export function tickFarm(state: FarmState, now: number) {

@@ -463,3 +463,12 @@ test('categorized demo scenarios apply expected conditions and normal restores a
   assert.equal(deviceConnection(farm, 'pump'), 'online')
   assert.equal(sensorStatus(farm, 'moisture', start + 8000), 'normal')
 })
+
+test('createFarm populates enough demo history, results, and alerts to fill visible UI panels', () => {
+  const farm = createFarm(start)
+  assert.ok(farm.analyses.filter(item => item.kind === 'freshness').length >= 6)
+  assert.ok(farm.analyses.filter(item => item.kind === 'disease').length >= 6)
+  assert.ok(farm.records.filter(row => row.type === 'watering').length >= 5)
+  assert.ok(farm.records.filter(row => row.type === 'fertilizer').length >= 5)
+  assert.ok(farm.alerts.length >= 3)
+})
