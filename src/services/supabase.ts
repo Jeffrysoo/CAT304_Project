@@ -35,6 +35,70 @@ export interface SupabaseHydration {
   samples: SensorSample[]
 }
 
+function mapAnalysisRow(row: Record<string, unknown>): AnalysisResult {
+  return {
+    id: String(row.id),
+    kind: row.kind === 'freshness' ? 'freshness' : 'disease',
+    label: String(row.label),
+    score: typeof row.score === 'number' ? row.score : null,
+    at: Date.parse(String(row.analyzed_at)),
+    source: String(row.source),
+    explanation: String(row.explanation),
+    attention: Boolean(row.attention),
+    live: true,
+  }
+}
+
+function mapSnapshotRow(row: Record<string, unknown>): Snapshot {
+  return {
+    id: String(row.id),
+    at: Date.parse(String(row.captured_at)),
+    image: 0,
+    imageUrl: String(row.public_url),
+    filename: String(row.filename),
+    live: true,
+  }
+}
+
+function mapAlertRow(row: Record<string, unknown>): Alert {
+  return {
+    id: String(row.id),
+    key: typeof row.alert_key === 'string' ? row.alert_key : undefined,
+    category: String(row.category) as Alert['category'],
+    title: String(row.title),
+    description: String(row.description),
+    severity: String(row.severity) as Alert['severity'],
+    at: Date.parse(String(row.created_at)),
+    read: Boolean(row.read),
+    acknowledged: Boolean(row.acknowledged),
+    resolved: Boolean(row.resolved),
+    route: String(row.route),
+    live: true,
+  }
+}
+
+function mapRecordRow(row: Record<string, unknown>): HistoryRecord {
+  return {
+    id: String(row.id),
+    at: Date.parse(String(row.recorded_at)),
+    type: String(row.record_type) as HistoryRecord['type'],
+    value: typeof row.value_num === 'number' ? row.value_num : String(row.value_text),
+    status: String(row.status),
+    source: String(row.source) as HistoryRecord['source'],
+    description: String(row.description),
+    live: true,
+  }
+}
+
+function mapSampleRow(row: Record<string, unknown>): SensorSample {
+  const values: SensorSample['values'] = {}
+  for (const id of sensorIds) {
+    const val = row[id]
+    if (typeof val === 'number') values[id] = val
+  }
+  return { at: Date.parse(String(row.recorded_at)), values, live: true }
+}
+
 export async function loadSupabaseHydration(): Promise<SupabaseHydration | null> {
   const supabase = getSupabaseClient()
   if (!supabase) return null
@@ -50,69 +114,62 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
     ])
 
     const settings = settingsRes.data?.settings ? (settingsRes.data.settings as Settings) : null
-
-    const analyses: AnalysisResult[] = (analysesRes.data ?? []).map(row => ({
-      id: String(row.id),
-      kind: row.kind === 'freshness' ? 'freshness' : 'disease',
-      label: String(row.label),
-      score: typeof row.score === 'number' ? row.score : null,
-      at: Date.parse(String(row.analyzed_at)),
-      source: String(row.source),
-      explanation: String(row.explanation),
-      attention: Boolean(row.attention),
-      live: true,
-    }))
-
-    const snapshots: Snapshot[] = (snapshotsRes.data ?? []).map(row => ({
-      id: String(row.id),
-      at: Date.parse(String(row.captured_at)),
-      image: 0,
-      imageUrl: String(row.public_url),
-      filename: String(row.filename),
-      live: true,
-    }))
-
-    const alerts: Alert[] = (alertsRes.data ?? []).map(row => ({
-      id: String(row.id),
-      key: typeof row.alert_key === 'string' ? row.alert_key : undefined,
-      category: String(row.category) as Alert['category'],
-      title: String(row.title),
-      description: String(row.description),
-      severity: String(row.severity) as Alert['severity'],
-      at: Date.parse(String(row.created_at)),
-      read: Boolean(row.read),
-      acknowledged: Boolean(row.acknowledged),
-      resolved: Boolean(row.resolved),
-      route: String(row.route),
-      live: true,
-    }))
-
-    const records: HistoryRecord[] = (recordsRes.data ?? []).map(row => ({
-      id: String(row.id),
-      at: Date.parse(String(row.recorded_at)),
-      type: String(row.record_type) as HistoryRecord['type'],
-      value: typeof row.value_num === 'number' ? row.value_num : String(row.value_text),
-      status: String(row.status),
-      source: String(row.source) as HistoryRecord['source'],
-      description: String(row.description),
-      live: true,
-    }))
-
-    const samples: SensorSample[] = (samplesRes.data ?? [])
-      .map(row => {
-        const values: SensorSample['values'] = {}
-        for (const id of sensorIds) {
-          const val = row[id]
-          if (typeof val === 'number') values[id] = val
-        }
-        return { at: Date.parse(String(row.recorded_at)), values, live: true }
-      })
-      .reverse()
+    const analyses = (analysesRes.data ?? []).map(row => mapAnalysisRow(row as Record<string, unknown>))
+    const snapshots = (snapshotsRes.data ?? []).map(row => mapSnapshotRow(row as Record<string, unknown>))
+    const alerts = (alertsRes.data ?? []).map(row => mapAlertRow(row as Record<string, unknown>))
+    const records = (recordsRes.data ?? []).map(row => mapRecordRow(row as Record<string, unknown>))
+    const samples = (samplesRes.data ?? []).map(row => mapSampleRow(row as Record<string, unknown>)).reverse()
 
     return { settings, analyses, snapshots, alerts, records, samples }
   } catch (err) {
     console.warn('Supabase hydration failed:', err)
     return null
+  }
+}
+
+export interface SupabaseRealtimeHandlers {
+  onSettings(settings: Settings): void
+  onAnalysis(item: AnalysisResult): void
+  onSnapshot(item: Snapshot): void
+  onAlert(item: Alert): void
+  onRecord(item: HistoryRecord): void
+  onSample(item: SensorSample): void
+}
+
+export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers): () => void {
+  const supabase = getSupabaseClient()
+  if (!supabase) return () => {}
+
+  const channel = supabase
+    .channel('harvestguard-live-sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const next = (payload.new as { settings?: Settings } | null)?.settings
+      if (next) handlers.onSettings(next)
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'plant_analyses', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.id) handlers.onAnalysis(mapAnalysisRow(row))
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'images', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.id) handlers.onSnapshot(mapSnapshotRow(row))
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'alerts', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.id) handlers.onAlert(mapAlertRow(row))
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_records', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.id) handlers.onRecord(mapRecordRow(row))
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_readings', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.recorded_at) handlers.onSample(mapSampleRow(row))
+    })
+    .subscribe()
+
+  return () => {
+    void supabase.removeChannel(channel)
   }
 }
 

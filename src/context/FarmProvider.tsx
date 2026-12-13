@@ -13,6 +13,7 @@ import {
   saveAlertsToSupabase,
   saveFarmSettingsToSupabase,
   saveSensorSampleToSupabase,
+  subscribeToSupabaseRealtime,
   uploadSnapshotToSupabase,
 } from '../services/supabase'
 import { sameForecastLocation } from '../services/weather'
@@ -35,7 +36,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   const analyzedSnapshotIds = useRef(new Set(state.snapshots.map(snapshot => snapshot.id)))
   const syncedAnalysisIds = useRef(new Set(state.analyses.map(item => item.id)))
   const syncedRecordIds = useRef(new Set(state.records.map(item => item.id)))
-  const syncedAlertIds = useRef(new Set(state.alerts.map(item => item.id)))
+  const syncedAlertState = useRef(new Map(state.alerts.map(item => [item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`])))
+  const lastSyncedSettingsJson = useRef<string | null>(null)
   const hydratedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -97,6 +99,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     void checkDiseaseApiHealth(controller.signal).then(health => {
       if (!controller.signal.aborted) setApiHealth(health)
     })
+    let unsubscribeRealtime = () => {}
     if (isSupabaseConfigured()) {
       void loadSupabaseHydration().then(hydrated => {
         if (controller.signal.aborted) return
@@ -119,8 +122,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
         for (const item of analyses) syncedAnalysisIds.current.add(item.id)
         for (const item of records) syncedRecordIds.current.add(item.id)
-        for (const item of alerts) syncedAlertIds.current.add(item.id)
+        for (const item of alerts) syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
         for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
+        if (hydrated.settings) lastSyncedSettingsJson.current = JSON.stringify(hydrated.settings)
 
         applyState({
           ...prev,
@@ -132,10 +136,53 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           samples,
         })
       })
+
+      const upsertById = <T extends { id: string; at: number }>(list: T[], item: T, max: number) =>
+        [item, ...list.filter(existing => existing.id !== item.id)].sort((a, b) => b.at - a.at).slice(0, max)
+
+      unsubscribeRealtime = subscribeToSupabaseRealtime({
+        onSettings: incoming => {
+          const json = JSON.stringify(incoming)
+          if (json === lastSyncedSettingsJson.current) return
+          lastSyncedSettingsJson.current = json
+          const prev = current.current
+          if (JSON.stringify(prev.settings) === json) return
+          applyState({ ...prev, settings: incoming })
+        },
+        onAnalysis: item => {
+          syncedAnalysisIds.current.add(item.id)
+          const prev = current.current
+          applyState({ ...prev, analyses: upsertById(prev.analyses, item, 150) })
+        },
+        onSnapshot: item => {
+          analyzedSnapshotIds.current.add(item.id)
+          const prev = current.current
+          applyState({ ...prev, snapshots: upsertById(prev.snapshots, item, 24) })
+        },
+        onAlert: item => {
+          syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
+          const prev = current.current
+          applyState({ ...prev, alerts: upsertById(prev.alerts, item, 100) })
+        },
+        onRecord: item => {
+          syncedRecordIds.current.add(item.id)
+          const prev = current.current
+          applyState({ ...prev, records: upsertById(prev.records, item, 400) })
+        },
+        onSample: item => {
+          const prev = current.current
+          const sampleMap = new Map(prev.samples.map(s => [s.at, s]))
+          sampleMap.set(item.at, item)
+          applyState({ ...prev, samples: [...sampleMap.values()].sort((a, b) => a.at - b.at) })
+        },
+      })
     } else {
       hydratedRef.current = true
     }
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      unsubscribeRealtime()
+    }
   }, [applyState, setApiHealth])
 
   useEffect(() => {
@@ -226,7 +273,10 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
   useEffect(() => {
     if (!isSupabaseConfigured() || !hydratedRef.current) return
+    const json = JSON.stringify(state.settings)
+    if (json === lastSyncedSettingsJson.current) return
     const timer = window.setTimeout(() => {
+      lastSyncedSettingsJson.current = json
       void saveFarmSettingsToSupabase(state.settings)
     }, 500)
     return () => window.clearTimeout(timer)
@@ -249,8 +299,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     if (newRecords.length > 0) void saveActivityRecordsToSupabase(newRecords)
 
     const newAlerts = state.alerts.filter(item => {
-      if (syncedAlertIds.current.has(item.id)) return false
-      syncedAlertIds.current.add(item.id)
+      const signature = `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`
+      if (syncedAlertState.current.get(item.id) === signature) return false
+      syncedAlertState.current.set(item.id, signature)
       return item.live === true
     })
     if (newAlerts.length > 0) void saveAlertsToSupabase(newAlerts)
