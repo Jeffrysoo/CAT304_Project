@@ -1,7 +1,9 @@
 import type { AnalysisResult, FarmState, Snapshot } from '../types/farm'
 import { makeId } from '../utils/format'
 
-export const DISEASE_API_URL = (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
+export const DISEASE_API_URL = import.meta.env?.DEV
+  ? '/api'
+  : (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
 
 export async function predictFreshnessWithApi(
   file: Blob,

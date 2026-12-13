@@ -8,7 +8,10 @@ export interface SensorProvider {
   ingest(state: FarmState, id: SensorId, value: number | null, at: number): FarmState
 }
 
-export const staleAfter = (state: FarmState) => Math.max(2 * MINUTE, 3_000 * state.settings.readingInterval)
+export function staleAfter(state: FarmState) {
+  if (!state.settings.demo && state.liveHardware) return state.liveHardware.heartbeat_timeout_sec * 1000
+  return Math.max(2 * MINUTE, 3_000 * state.settings.readingInterval)
+}
 
 export function sensorStatus(state: FarmState, id: SensorId, now: number): SensorStatus {
   const reading = state.sensors[id]

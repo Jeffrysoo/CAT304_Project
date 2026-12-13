@@ -454,6 +454,50 @@ test('applyLiveHardware updates device connections and sensor readings in Live M
   assert.ok(reconnected.alerts.find(a => a.id === controllerAlert.id)?.resolved)
 })
 
+test('live DHT11 readings reach cards and history and expire independently', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start)
+  const devices = {
+    controller: { connection: 'online', last_seen: start },
+    soil: { connection: 'online', last_seen: start },
+    climate: { connection: 'online', last_seen: start },
+  } as const
+  const sensors = {
+    moisture: { value: 50, at: start },
+    temperature: { value: 28, at: start },
+    humidity: { value: 76, at: start },
+  }
+  const snapshot = { timestamp: start, heartbeat_timeout_sec: 30, devices, sensors, actuators: {} }
+  const connected = applyLiveHardware(live, snapshot, start)
+  assert.equal(getReading(connected, 'temperature', start), 28)
+  assert.equal(getReading(connected, 'humidity', start), 76)
+  assert.deepEqual(connected.samples.at(-1)?.values, { moisture: 50, temperature: 28, humidity: 76 })
+
+  const at = start + 31_000
+  const partial = applyLiveHardware(connected, {
+    ...snapshot,
+    timestamp: at,
+    sensors: { ...sensors, moisture: { value: 51, at }, humidity: { value: 77, at } },
+  }, at)
+  assert.equal(sensorStatus(partial, 'temperature', at), 'stale')
+  assert.equal(getReading(partial, 'temperature', at), null)
+  assert.deepEqual(partial.samples.at(-1)?.values, { moisture: 51, humidity: 77 })
+
+  const missingAt = at + 5000
+  const unavailable = applyLiveHardware(partial, {
+    ...snapshot,
+    timestamp: missingAt,
+    sensors: {
+      moisture: { value: 52, at: missingAt },
+      temperature: { value: null, at: missingAt },
+      humidity: { value: 110, at: missingAt },
+    },
+  }, missingAt)
+  assert.equal(sensorStatus(unavailable, 'temperature', missingAt), 'empty')
+  assert.equal(sensorStatus(unavailable, 'humidity', missingAt), 'invalid')
+  assert.deepEqual(unavailable.samples.at(-1)?.values, { moisture: 52 })
+})
+
 test('categorized demo scenarios apply expected conditions and normal restores all', () => {
   let farm = createFarm(start)
   farm = runScenario(farm, 'emergency', start + 1000)

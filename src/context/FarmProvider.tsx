@@ -12,7 +12,6 @@ import {
   saveAnalysesToSupabase,
   saveAlertsToSupabase,
   saveFarmSettingsToSupabase,
-  saveSensorSampleToSupabase,
   uploadSnapshotToSupabase,
 } from '../services/supabase'
 import { sameForecastLocation } from '../services/weather'
@@ -189,13 +188,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       void fetchHardwareTelemetry(controller.signal)
         .then(snapshot => {
           if (!controller.signal.aborted) {
-            const prevSamplesLen = current.current.samples.length
-            const next = applyLiveHardware(current.current, snapshot, Date.now())
-            applyState(next)
-            if (isSupabaseConfigured() && next.samples.length > prevSamplesLen) {
-              const latest = next.samples[next.samples.length - 1]
-              if (latest) void saveSensorSampleToSupabase(latest)
-            }
+            applyState(applyLiveHardware(current.current, snapshot, Date.now()))
           }
         })
         .catch(() => {
@@ -205,7 +198,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         })
     }
     poll()
-    const timer = window.setInterval(poll, 3000)
+    const timer = window.setInterval(poll, 5000)
     return () => {
       controller.abort()
       window.clearInterval(timer)
