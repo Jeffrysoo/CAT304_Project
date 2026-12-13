@@ -22,7 +22,7 @@ import { sensorStatus } from '../services/sensors'
 import { dateText, numberText, since } from '../utils/format'
 
 export function Overview() {
-  const { state, now, provider, run, change, apiHealth, setApiHealth, analyzingCapture } = useFarm()
+  const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const { pending, setPending, execute, decision } = useActuator()
   const [showDemo, setShowDemo] = useState(false)
   const [analyzingPlant, setAnalyzingPlant] = useState(false)
@@ -86,7 +86,7 @@ export function Overview() {
     <Panel title="Quick Actions" className="section-block">
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
-        <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture &amp; Analyze</Button>
+        <Button icon={Camera} onClick={() => { void captureAndAnalyze() }} disabled={!cameraOnline(state) || analyzingCapture}>Capture &amp; Analyze</Button>
         {state.settings.demo && <Button icon={ScanLine} onClick={() => { void analyzeLatestPlant() }} disabled={!snapshot || analyzingPlant || analyzingCapture}>{analyzingPlant ? 'Analyzing…' : 'Analyze Latest Image'}</Button>}
         <ActionLink to="/history" icon={Clock3}>View History</ActionLink>
       </div>

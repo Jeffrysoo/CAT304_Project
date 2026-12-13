@@ -8,6 +8,7 @@ import { useActuator } from '../components/useActuator'
 import { useFarm } from '../hooks/useFarm'
 import { setEmergency } from '../services/farm'
 import { nextFertilization } from '../services/fertilization'
+import { sendEmergencyStop } from '../services/hardwareApi'
 import { irrigationDecision, nextIrrigation } from '../services/irrigation'
 import { actuatorAvailable, actuatorState } from '../services/safety'
 import { getReading } from '../services/sensors'
@@ -29,7 +30,11 @@ export function Automation() {
   return <>
     <PageHeading title="Automation" description="Manage watering and fertilizer schedules with built-in safety controls." />
     <section className={`safety-banner ${state.emergency ? 'safety-banner--active' : ''}`}><span className="soft-icon">{state.emergency ? <ShieldAlert /> : <ShieldCheck />}</span><div><h2>{state.emergency ? 'Emergency Stop Active' : 'Actuator Safety'}</h2><p>{state.emergency ? 'New actuator starts are blocked until you clear the stop.' : 'Stop the pump and fertilizer dispenser at any time.'}</p></div>
-      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} disabled={!state.emergency && !pumpOnline && !dispenserOnline} onClick={() => change((farm, at) => setEmergency(farm, !farm.emergency, at), state.emergency ? 'Emergency stop cleared.' : 'Emergency stop activated.')}>{state.emergency ? 'Clear Emergency Stop' : 'Emergency Stop'}</Button></section>
+      <Button icon={CircleStop} variant={state.emergency ? 'secondary' : 'danger'} disabled={!state.emergency && !pumpOnline && !dispenserOnline} onClick={() => {
+        const nextEmergency = !state.emergency
+        change((farm, at) => setEmergency(farm, nextEmergency, at), nextEmergency ? 'Emergency stop activated.' : 'Emergency stop cleared.')
+        if (!state.settings.demo) void sendEmergencyStop(nextEmergency)
+      }}>{state.emergency ? 'Clear Emergency Stop' : 'Emergency Stop'}</Button></section>
     <div className="grid-two section-block">
       <AutomationControl name="Irrigation Control" description="Water pump" status={pump}>
         <IrrigationToggle />

@@ -2,6 +2,7 @@ import { MINUTE } from '../data/farm'
 import type { FarmState, Outcome } from '../types/farm'
 import { makeId } from '../utils/format'
 import { deviceConnection } from './devices'
+import { DISEASE_API_URL } from './diseaseApi'
 import { record } from './history'
 
 export const cameraOnline = (state: FarmState) => deviceConnection(state, 'camera') === 'online'
@@ -27,6 +28,37 @@ export const demoCamera: CameraProvider = {
     return { state: { ...state, devices: { ...state.devices, camera: { ...state.devices.camera, lastSeen: now } } }, ok: true, message: 'Camera status and saved snapshots are current.' }
   },
 }
+export function addLiveSnapshot(
+  state: FarmState,
+  imageUrl: string,
+  filename: string,
+  now: number,
+  source: 'Manual control' | 'Automation' = 'Manual control',
+): FarmState {
+  const snapshot = { id: makeId('image', now), at: now, image: 0, imageUrl, filename }
+  const updated: FarmState = {
+    ...state,
+    snapshots: [snapshot, ...state.snapshots].slice(0, 24),
+    lastCameraTick: now,
+    devices: { ...state.devices, camera: { ...state.devices.camera, lastSeen: now } },
+  }
+  return record(updated, { at: now, type: 'camera', value: 'Snapshot', status: 'Captured', source, description: 'ESP32-CAM image captured.' })
+}
+
+export async function captureLiveCameraSnapshot(signal?: AbortSignal): Promise<{ blob: Blob; filename: string; imageUrl: string; at: number }> {
+  const res = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/camera/capture`, { method: 'POST', signal })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({} as { detail?: string }))
+    throw new Error(detail.detail ?? `Camera capture error (${res.status})`)
+  }
+  const blob = await res.blob()
+  const filename = res.headers.get('X-Capture-Filename') || 'esp32-capture.jpg'
+  const atHeader = Number(res.headers.get('X-Capture-Timestamp'))
+  const at = Number.isFinite(atHeader) && atHeader > 0 ? atHeader : Date.now()
+  const imageUrl = URL.createObjectURL(blob)
+  return { blob, filename, imageUrl, at }
+}
+
 export function periodicCamera(state: FarmState, now: number) {
   if (now - state.lastCameraTick < state.settings.cameraInterval * MINUTE || !cameraOnline(state)) return state
   return demoCamera.capture(state, now, 'Automation').state

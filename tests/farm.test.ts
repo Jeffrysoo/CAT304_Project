@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
-import { cameraOnline, demoCamera } from '../src/services/camera'
+import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
-import { applyLiveHardware } from '../src/services/hardwareApi'
+import { applyLiveHardware, sendEmergencyStop } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -471,4 +471,48 @@ test('createFarm populates enough demo history, results, and alerts to fill visi
   assert.ok(farm.records.filter(row => row.type === 'watering').length >= 5)
   assert.ok(farm.records.filter(row => row.type === 'fertilizer').length >= 5)
   assert.ok(farm.alerts.length >= 3)
+})
+
+test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts hardware emergency state', async () => {
+  const originalFetch = globalThis.fetch
+  const requests: Array<{ url: string; method: string; body?: string }> = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    requests.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : undefined })
+    if (url.endsWith('/camera/capture')) {
+      return new Response(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/jpeg',
+          'X-Capture-Timestamp': String(start + 5000),
+          'X-Capture-Filename': 'esp32-live.jpg',
+        },
+      })
+    }
+    return new Response(JSON.stringify({ status: 'ok', emergency: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+
+  try {
+    const captured = await captureLiveCameraSnapshot()
+    assert.equal(captured.filename, 'esp32-live.jpg')
+    assert.equal(captured.at, start + 5000)
+    assert.ok(captured.imageUrl.startsWith('blob:'))
+
+    const updated = addLiveSnapshot(createFarm(start), captured.imageUrl, captured.filename, captured.at)
+    assert.equal(updated.snapshots[0].imageUrl, captured.imageUrl)
+    assert.equal(getSnapshotImageAsset(updated.snapshots[0]).filename, 'esp32-live.jpg')
+    assert.equal(getSnapshotImageAsset(updated.snapshots[0]).url, captured.imageUrl)
+
+    assert.equal(await sendEmergencyStop(true), true)
+    assert.equal(await sendEmergencyStop(false), true)
+    const emergencyCalls = requests.filter(r => r.url.endsWith('/emergency'))
+    assert.equal(emergencyCalls.length, 2)
+    assert.equal(emergencyCalls[0].body, JSON.stringify({ active: true }))
+    assert.equal(emergencyCalls[1].body, JSON.stringify({ active: false }))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

@@ -13,9 +13,11 @@ import os
 from pathlib import Path
 import time
 from typing import Literal
+import urllib.error
+import urllib.request
 import uuid
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -42,6 +44,8 @@ DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
 MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024)
 INPUT_SIZE = (224, 224)
 HEARTBEAT_TIMEOUT_SEC = float(os.getenv("HEARTBEAT_TIMEOUT_SEC", "30"))
+ESP32_CAM_URL = os.getenv("ESP32_CAM_URL", "").strip()
+CAMERA_TIMEOUT_SEC = float(os.getenv("CAMERA_TIMEOUT_SEC", "5"))
 
 DEVICE_IDS = (
     "controller",
@@ -74,6 +78,8 @@ hardware: dict = {
     "sensors": {},
     "actuators": {},
     "commands": [],
+    "camera_snapshot": None,
+    "emergency": False,
 }
 
 
@@ -89,6 +95,10 @@ class CommandRequest(BaseModel):
     action: Literal["start", "stop"]
     duration_sec: int | None = None
     dosage_ml: float | None = None
+
+
+class EmergencyRequest(BaseModel):
+    active: bool
 
 
 def pretty_label(raw: str) -> dict:
@@ -170,6 +180,7 @@ app.add_middleware(
     ],
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-Capture-Timestamp", "X-Capture-Filename"],
 )
 
 
@@ -395,6 +406,7 @@ def get_telemetry():
     return {
         "timestamp": now_ms,
         "heartbeat_timeout_sec": HEARTBEAT_TIMEOUT_SEC,
+        "emergency": hardware["emergency"],
         "devices": devices,
         "sensors": hardware["sensors"],
         "actuators": hardware["actuators"],
@@ -403,6 +415,11 @@ def get_telemetry():
 
 @app.post("/commands")
 def post_command(req: CommandRequest):
+    if hardware["emergency"] and req.action == "start":
+        raise HTTPException(
+            status_code=409,
+            detail="Emergency stop is active. Clear emergency stop before starting actuators.",
+        )
     now_ms = int(time.time() * 1000)
     cmd = {
         "id": str(uuid.uuid4()),
@@ -416,12 +433,111 @@ def post_command(req: CommandRequest):
     return {"status": "queued", "command": cmd}
 
 
+@app.post("/emergency")
+def post_emergency(req: EmergencyRequest):
+    now_ms = int(time.time() * 1000)
+    hardware["emergency"] = req.active
+    if req.active:
+        hardware["commands"] = [cmd for cmd in hardware["commands"] if cmd.get("action") != "start"]
+        for actuator in ("pump", "dispenser"):
+            hardware["commands"].append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "actuator": actuator,
+                    "action": "stop",
+                    "duration_sec": None,
+                    "dosage_ml": None,
+                    "requested_at": now_ms,
+                    "reason": "emergency_stop",
+                }
+            )
+            if actuator in hardware["actuators"]:
+                hardware["actuators"][actuator]["status"] = "stopped"
+    return {
+        "status": "ok",
+        "emergency": hardware["emergency"],
+        "pending_commands": len(hardware["commands"]),
+    }
+
+
 @app.get("/commands")
 def get_commands(peek: bool = Query(default=False)):
     cmds = list(hardware["commands"])
     if not peek:
         hardware["commands"].clear()
     return {"commands": cmds}
+
+
+@app.post("/camera/snapshot")
+def upload_camera_snapshot(file: UploadFile = File(...)):
+    data = read_upload(file)
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.verify()
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="Uploaded camera snapshot is not a valid image.")
+    now_ms = int(time.time() * 1000)
+    filename = file.filename or "esp32-capture.jpg"
+    content_type = file.content_type or "image/jpeg"
+    hardware["camera_snapshot"] = {
+        "bytes": data,
+        "content_type": content_type,
+        "filename": filename,
+        "at": now_ms,
+    }
+    hardware["last_seen"]["camera"] = now_ms
+    return {"status": "ok", "timestamp": now_ms, "filename": filename, "bytes": len(data)}
+
+
+@app.post("/camera/capture")
+def capture_camera_snapshot():
+    now_ms = int(time.time() * 1000)
+    if ESP32_CAM_URL:
+        try:
+            with urllib.request.urlopen(ESP32_CAM_URL, timeout=CAMERA_TIMEOUT_SEC) as resp:
+                data = resp.read(MAX_UPLOAD_BYTES + 1)
+                content_type = resp.headers.get_content_type() or "image/jpeg"
+        except urllib.error.URLError as exc:
+            raise HTTPException(status_code=502, detail=f"Could not reach ESP32-CAM: {exc.reason}")
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="Timed out waiting for ESP32-CAM snapshot.")
+
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="ESP32-CAM snapshot exceeds upload limit.")
+        if not data:
+            raise HTTPException(status_code=502, detail="ESP32-CAM returned an empty snapshot.")
+        try:
+            img = Image.open(io.BytesIO(data))
+            img.verify()
+        except (UnidentifiedImageError, OSError):
+            raise HTTPException(status_code=502, detail="ESP32-CAM returned an invalid image.")
+
+        filename = "esp32-capture.jpg"
+        hardware["camera_snapshot"] = {
+            "bytes": data,
+            "content_type": content_type,
+            "filename": filename,
+            "at": now_ms,
+        }
+        hardware["last_seen"]["camera"] = now_ms
+        return Response(
+            content=data,
+            media_type=content_type,
+            headers={"X-Capture-Timestamp": str(now_ms), "X-Capture-Filename": filename},
+        )
+
+    snap = hardware.get("camera_snapshot")
+    if snap is not None:
+        return Response(
+            content=snap["bytes"],
+            media_type=snap["content_type"],
+            headers={"X-Capture-Timestamp": str(snap["at"]), "X-Capture-Filename": snap["filename"]},
+        )
+
+    raise HTTPException(
+        status_code=503,
+        detail="No live ESP32-CAM snapshot is available. Configure ESP32_CAM_URL or upload a frame to /camera/snapshot.",
+    )
 
 
 @app.post("/camera/heartbeat")

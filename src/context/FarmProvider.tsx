@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { analyze, applyAnalysisResults } from '../services/analysis'
+import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm } from '../services/farm'
 import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
@@ -176,8 +177,33 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     setNow(at)
     notify(result.message, result.ok)
   }
+  const captureAndAnalyze = useCallback(async () => {
+    if (!cameraOnline(current.current)) {
+      notify('The camera is currently unavailable.', false)
+      return
+    }
+    const signal = abortRef.current?.signal
+    try {
+      const captured = await captureLiveCameraSnapshot(signal)
+      if (signal?.aborted) return
+      commit(addLiveSnapshot(current.current, captured.imageUrl, captured.filename, captured.at, 'Manual control'), 'manual')
+      setNow(captured.at)
+      notify('ESP32-CAM image captured.')
+    } catch {
+      if (signal?.aborted) return
+      if (current.current.settings.demo) {
+        const at = Date.now()
+        const result = provider.camera.capture(current.current, at, 'Manual control')
+        commit(result.state, 'manual')
+        setNow(at)
+        notify(result.ok ? 'Live camera unavailable — captured demo image.' : result.message, result.ok)
+      } else {
+        notify('Could not capture from ESP32-CAM. Check the camera connection or backend.', false)
+      }
+    }
+  }, [commit, notify, provider.camera])
   return <FarmContext.Provider value={{
     state, now, provider, feedback, apiHealth, setApiHealth,
-    analyzingCapture: analyzingCaptureCount > 0, change, run, notify, dismiss, persistenceError,
+    analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
   }}>{children}</FarmContext.Provider>
 }

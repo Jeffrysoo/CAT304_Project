@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Camera, CameraOff, ImagePlus, Leaf, RefreshCw, ScanLine } from 'lucide-react'
+import { Camera, CameraOff, ImagePlus, Leaf, ScanLine } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Panel, StatusBadge } from '../components/kit'
@@ -204,7 +204,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
 }
 
 export function PlantHealth() {
-  const { state, provider, run, change, apiHealth, setApiHealth, analyzingCapture } = useFarm()
+  const { state, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
@@ -245,10 +245,10 @@ export function PlantHealth() {
         <CameraPreview snapshot={snapshot} online={online} />
         <div className="camera-controls">
           {!online && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
-          <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || !state.settings.demo} onClick={() => { setSelectedId(null); run((farm, at) => provider.camera.capture(farm, at)) }}>Capture &amp; Analyze</Button><Button icon={RefreshCw} disabled={!online || !state.settings.demo} onClick={() => { setSelectedId(null); run((farm, at) => provider.camera.refresh(farm, at)) }}>Refresh</Button></div>
+          <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setSelectedId(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button></div>
           <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save Interval</Button></form>
           <h3 className="subheading">Image Gallery</h3>
-          {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.image ? HERO_IMAGE : CAMERA_IMAGE} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
+          {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
           <div className="button-row panel-footer">
             <Button icon={ScanLine} variant="primary" disabled={busy || analyzingSelected || analyzingCapture || !snapshot} onClick={() => { void analyzeSelectedSnapshot() }}>Analyze Selected Image</Button>
           </div>

@@ -30,6 +30,25 @@ export async function sendHardwareCommand(command: {
   }
 }
 
+export async function sendEmergencyStop(active: boolean): Promise<boolean> {
+  try {
+    const res = await fetch(`${DISEASE_API_URL}/emergency`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active }),
+    })
+    if (res.ok) return true
+  } catch {
+    // Fall through to individual stop commands if /emergency is unavailable.
+  }
+  if (!active) return false
+  const [pumpOk, dispenserOk] = await Promise.all([
+    sendHardwareCommand({ actuator: 'pump', action: 'stop' }),
+    sendHardwareCommand({ actuator: 'dispenser', action: 'stop' }),
+  ])
+  return pumpOk || dispenserOk
+}
+
 export function applyLiveHardware(state: FarmState, snapshot: LiveHardwareSnapshot | null, now: number): FarmState {
   if (!snapshot) {
     if (state.liveHardware == null) return state

@@ -124,7 +124,10 @@ export async function predictDiseaseWithApi(
   }
 }
 
-export function getSnapshotImageAsset(snapshot: Pick<Snapshot, 'image'>): { filename: string; url: string } {
+export function getSnapshotImageAsset(snapshot: Pick<Snapshot, 'image' | 'imageUrl' | 'filename'>): { filename: string; url: string } {
+  if (snapshot.imageUrl) {
+    return { filename: snapshot.filename ?? 'esp32-capture.jpg', url: snapshot.imageUrl }
+  }
   const filename = snapshot.image === 1 ? 'botanical-hero.webp' : 'demo-camera.webp'
   const base = typeof document !== 'undefined' ? document.baseURI : 'http://127.0.0.1/'
   const mediaRoot = new URL((import.meta.env?.BASE_URL ?? '/') + 'media/', base)
@@ -152,7 +155,7 @@ export async function predictImageWithApi(
 }
 
 export async function predictSnapshotWithApi(
-  snapshot: Pick<Snapshot, 'image'>,
+  snapshot: Pick<Snapshot, 'image' | 'imageUrl' | 'filename'>,
   now: number,
   signal?: AbortSignal,
 ): Promise<AnalysisResult[]> {
