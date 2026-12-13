@@ -140,8 +140,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           alerts,
           records,
         }
-        if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydratedRemote, nowMs)) {
-          nextState = applyLiveHardware(nextState, hydratedRemote, nowMs, false)
+        if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydratedRemote, nowMs, 90_000)) {
+          nextState = applyLiveHardware(nextState, hydratedRemote, nowMs, false, false)
         }
         applyState(nextState)
       })
@@ -162,7 +162,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           remoteHardwareRef.current = snapshot
           const prev = current.current
           if (!prev.settings.demo && !isLocalGatewayConnected()) {
-            applyState(applyLiveHardware(prev, snapshot, Date.now()))
+            applyState(applyLiveHardware(prev, snapshot, Date.now(), false, false))
           }
         },
         onRemoteCommand: cmd => {
@@ -246,18 +246,19 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     if (state.settings.demo) {
       setLocalGatewayConnected(false)
       if (current.current.liveHardware != null) {
-        applyState(applyLiveHardware(current.current, null, Date.now()))
+        applyState(applyLiveHardware(current.current, null, Date.now(), false, false))
       }
       return
     }
     const controller = new AbortController()
     const applyFallbackOrOffline = (nowMs: number) => {
+      const wasLocalGateway = isLocalGatewayConnected()
       setLocalGatewayConnected(false)
       const remote = remoteHardwareRef.current
-      if (isFreshLiveSnapshot(remote, nowMs)) {
-        applyState(applyLiveHardware(current.current, remote, nowMs))
+      if (isFreshLiveSnapshot(remote, nowMs, 90_000)) {
+        applyState(applyLiveHardware(current.current, remote, nowMs, false, false))
       } else {
-        applyState(applyLiveHardware(current.current, null, nowMs))
+        applyState(applyLiveHardware(current.current, null, nowMs, false, wasLocalGateway))
       }
     }
     const poll = () => {
@@ -267,7 +268,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           const nowMs = Date.now()
           if (hasOnlineLiveDevice(snapshot)) {
             setLocalGatewayConnected(true)
-            applyState(applyLiveHardware(current.current, snapshot, nowMs))
+            applyState(applyLiveHardware(current.current, snapshot, nowMs, true, true))
             if (isSupabaseConfigured()) {
               void saveDeviceStatusToSupabase(snapshot)
             }

@@ -872,3 +872,36 @@ test('applyLiveHardware tolerates missing sensors map and displayedSensorReading
   assert.equal(displayed.cloud, true)
   assert.equal(displayed.status, 'warning')
 })
+
+test('applyLiveHardware with generateAlerts=false updates device status without creating stale or offline alerts', () => {
+  const base = createFarm(start)
+  const live = changeSettings(base, { ...base.settings, demo: false }, start + 1000)
+  const staleCheckNow = start + 60_000
+  const withOldSensorTimestamp = {
+    ...live,
+    sensors: {
+      ...live.sensors,
+      moisture: { ...live.sensors.moisture, at: start },
+    },
+  }
+  const remoteSnapshot = {
+    timestamp: staleCheckNow,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online' as const, last_seen: staleCheckNow },
+      soil: { connection: 'online' as const, last_seen: staleCheckNow },
+    },
+    sensors: {},
+    actuators: {},
+  }
+
+  const updated = applyLiveHardware(withOldSensorTimestamp, remoteSnapshot, staleCheckNow, false, false)
+  assert.equal(deviceConnection(updated, 'controller'), 'online')
+  assert.equal(deviceConnection(updated, 'soil'), 'online')
+  assert.ok(!updated.alerts.some(a => a.key?.startsWith('live-sensor-')))
+
+  const cleared = applyLiveHardware(updated, null, staleCheckNow + 5000, false, false)
+  assert.equal(deviceConnection(cleared, 'controller'), 'offline')
+  assert.equal(deviceConnection(cleared, 'soil'), 'offline')
+  assert.ok(!cleared.alerts.some(a => a.key?.startsWith('live-device-')))
+})

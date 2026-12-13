@@ -23,9 +23,9 @@ export function hasOnlineLiveDevice(snapshot: LiveHardwareSnapshot | null): bool
   return Object.values(snapshot.devices).some(dev => dev?.connection === 'online')
 }
 
-export function isFreshLiveSnapshot(snapshot: LiveHardwareSnapshot | null, now: number): boolean {
+export function isFreshLiveSnapshot(snapshot: LiveHardwareSnapshot | null, now: number, minTimeoutMs = 0): boolean {
   if (!snapshot) return false
-  const timeoutMs = (snapshot.heartbeat_timeout_sec || 30) * 1000
+  const timeoutMs = Math.max((snapshot.heartbeat_timeout_sec || 30) * 1000, minTimeoutMs)
   return now - snapshot.timestamp <= timeoutMs
 }
 
@@ -321,6 +321,7 @@ export function applyLiveHardware(
   snapshot: LiveHardwareSnapshot | null,
   now: number,
   appendToSamples = true,
+  generateAlerts = true,
 ): FarmState {
   const previousStatuses: Partial<Record<SensorId, SensorStatus>> = {}
   for (const id of sensorIds) {
@@ -329,7 +330,7 @@ export function applyLiveHardware(
 
   if (!snapshot) {
     const base = state.liveHardware == null ? state : { ...state, liveHardware: null }
-    return sensorAlerts(syncLiveDeviceAlerts(state, base, now), now, previousStatuses)
+    return generateAlerts ? sensorAlerts(syncLiveDeviceAlerts(state, base, now), now, previousStatuses) : base
   }
 
   const devicesMap = snapshot.devices ?? {}
@@ -375,6 +376,7 @@ export function applyLiveHardware(
     }))
     next = appendSample(next, { at: now, values, live: true })
   }
+  if (!generateAlerts) return next
   next = ingestHardwareEvents(next, snapshot.events)
   return sensorAlerts(syncLiveDeviceAlerts(state, next, now), now, previousStatuses)
 }
