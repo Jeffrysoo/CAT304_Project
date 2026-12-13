@@ -6,7 +6,7 @@ import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, P
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
-import { checkDiseaseApiHealth, predictFreshnessWithApi, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
+import { checkDiseaseApiHealth, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText } from '../utils/format'
@@ -60,7 +60,7 @@ function extractPastedImage(clipboardData: DataTransfer | null): File | null {
 }
 
 function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean) => void }) {
-  const { state, change, provider, apiHealth, setApiHealth } = useFarm()
+  const { change, provider, apiHealth, setApiHealth } = useFarm()
   const [upload, setUpload] = useState<UploadItem | null>(null)
   const [pendingPaste, setPendingPaste] = useState<UploadItem | null>(null)
   const [error, setError] = useState('')
@@ -175,36 +175,6 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
       setBusy(false)
     }
   }
-
-  const startSnapshot = async () => {
-    const latest = state.snapshots[0]
-    if (!latest || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const results = await predictSnapshotWithApi(latest, Date.now())
-      setApiHealth({ ...apiHealth, ok: true })
-      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI snapshot analysis complete.')
-    } catch {
-      setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const startFreshness = async () => {
-    if (!upload || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await predictFreshnessWithApi(upload.file, upload.input.source, Date.now())
-      change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI freshness analysis complete.')
-    } catch (failure) {
-      setError(failure instanceof TypeError ? 'Could not reach the AI backend.' : failure instanceof Error ? failure.message : 'Freshness analysis failed.')
-    } finally {
-      setBusy(false)
-    }
-  }
   return <>
     <div className={`upload-zone ${drag ? 'is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); if (!busy) setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={event => { event.preventDefault(); setDrag(false); void pick(event.dataTransfer.files[0]) }}>
       {upload ? <img src={upload.url} alt="Selected plant image preview" /> : <ImagePlus size={30} strokeWidth={1.5} aria-hidden="true" />}
@@ -216,8 +186,6 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     {upload && (upload.input.width < 224 || upload.input.height < 224) && <p className="notice notice--warning">Image quality warning. A clear image at least 224 × 224 pixels is needed to return a score.</p>}
     <div className="button-row panel-footer">
       <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
-      <Button disabled={busy || validating || !upload} onClick={() => { void startFreshness() }}>Check Freshness</Button>
-      {state.settings.demo && <Button disabled={busy || !state.snapshots.length} onClick={() => { void startSnapshot() }}>Analyze latest snapshot</Button>}
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
     {busy && <LoadingSkeleton label="Running analysis…" />}
@@ -239,6 +207,7 @@ export function PlantHealth() {
   const { state, provider, run, change, apiHealth, setApiHealth, analyzingCapture } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [analyzingSelected, setAnalyzingSelected] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     void checkDiseaseApiHealth(controller.signal).then(health => {
@@ -255,6 +224,20 @@ export function PlantHealth() {
     const interval = Number(new FormData(event.currentTarget).get('interval'))
     change((farm, at) => changeSettings(farm, { ...farm.settings, cameraInterval: interval }, at), 'Capture interval saved.')
   }
+  const analyzeSelectedSnapshot = async () => {
+    if (!snapshot || busy || analyzingSelected || analyzingCapture) return
+    setAnalyzingSelected(true)
+    try {
+      const results = await predictSnapshotWithApi(snapshot, Date.now())
+      setApiHealth({ ...apiHealth, ok: true })
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
+    } catch {
+      setApiHealth({ ok: false })
+      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+    } finally {
+      setAnalyzingSelected(false)
+    }
+  }
   return <>
     <PageHeading title="Plant Health" description="Inspect your plants up close, track freshness, and monitor leaf health." />
     <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Live feed and gallery" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Online' : 'Offline'}</StatusBadge>}>
@@ -266,6 +249,9 @@ export function PlantHealth() {
           <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save interval</Button></form>
           <h3 className="subheading">Image Gallery</h3>
           {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.image ? HERO_IMAGE : CAMERA_IMAGE} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
+          <div className="button-row panel-footer">
+            <Button icon={ScanLine} variant="primary" disabled={busy || analyzingSelected || analyzingCapture || !snapshot} onClick={() => { void analyzeSelectedSnapshot() }}>Analyze Selected Image</Button>
+          </div>
         </div>
       </div>
     </Panel>
@@ -274,7 +260,7 @@ export function PlantHealth() {
     </Panel>
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
-        <Result result={freshness[0]} analyzing={busy || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
+        <Result result={freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
         <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory results={freshness.slice(1)} />
       </Panel>
@@ -283,7 +269,7 @@ export function PlantHealth() {
         subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Offline mode · Start local FastAPI server for live AI predictions'}
         action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'Online' : 'Offline'}</StatusBadge>}
       >
-        <Result result={disease[0]} analyzing={busy || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
+        <Result result={disease[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
         <TrendChart data={[...disease].reverse().map(result => ({ at: result.at, value: result.score }))} label="Disease confidence" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory results={disease.slice(1)} />
       </Panel>
