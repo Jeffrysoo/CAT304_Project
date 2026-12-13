@@ -5,6 +5,16 @@ import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type D
 import { createFarm, demoImageInput, restartFarm } from '../services/farm'
 import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
+import {
+  isSupabaseConfigured,
+  loadSupabaseHydration,
+  saveActivityRecordsToSupabase,
+  saveAnalysesToSupabase,
+  saveAlertsToSupabase,
+  saveFarmSettingsToSupabase,
+  saveSensorSampleToSupabase,
+  uploadSnapshotToSupabase,
+} from '../services/supabase'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, Outcome, Snapshot } from '../types/farm'
@@ -23,6 +33,10 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   const apiHealthRef = useRef<DiseaseApiHealth>({ ok: false })
   const [analyzingCaptureCount, setAnalyzingCaptureCount] = useState(0)
   const analyzedSnapshotIds = useRef(new Set(state.snapshots.map(snapshot => snapshot.id)))
+  const syncedAnalysisIds = useRef(new Set(state.analyses.map(item => item.id)))
+  const syncedRecordIds = useRef(new Set(state.records.map(item => item.id)))
+  const syncedAlertIds = useRef(new Set(state.alerts.map(item => item.id)))
+  const hydratedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
 
   const notify = useCallback((text: string, ok = true) => setFeedback({ text, ok }), [])
@@ -83,8 +97,46 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     void checkDiseaseApiHealth(controller.signal).then(health => {
       if (!controller.signal.aborted) setApiHealth(health)
     })
+    if (isSupabaseConfigured()) {
+      void loadSupabaseHydration().then(hydrated => {
+        if (controller.signal.aborted) return
+        hydratedRef.current = true
+        if (!hydrated) return
+        const prev = current.current
+        const mergeById = <T extends { id: string }>(incoming: T[], existing: T[], max: number) => {
+          const map = new Map<string, T>()
+          for (const item of existing) map.set(item.id, item)
+          for (const item of incoming) map.set(item.id, item)
+          return [...map.values()].slice(0, max)
+        }
+        const analyses = mergeById(hydrated.analyses, prev.analyses, 150).sort((a, b) => b.at - a.at)
+        const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
+        const alerts = mergeById(hydrated.alerts, prev.alerts, 100).sort((a, b) => b.at - a.at)
+        const records = mergeById(hydrated.records, prev.records, 400).sort((a, b) => b.at - a.at)
+        const sampleMap = new Map(prev.samples.map(s => [s.at, s]))
+        for (const s of hydrated.samples) sampleMap.set(s.at, s)
+        const samples = [...sampleMap.values()].sort((a, b) => a.at - b.at)
+
+        for (const item of analyses) syncedAnalysisIds.current.add(item.id)
+        for (const item of records) syncedRecordIds.current.add(item.id)
+        for (const item of alerts) syncedAlertIds.current.add(item.id)
+        for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
+
+        applyState({
+          ...prev,
+          settings: hydrated.settings ?? prev.settings,
+          analyses,
+          snapshots,
+          alerts,
+          records,
+          samples,
+        })
+      })
+    } else {
+      hydratedRef.current = true
+    }
     return () => controller.abort()
-  }, [setApiHealth])
+  }, [applyState, setApiHealth])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -137,7 +189,13 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       void fetchHardwareTelemetry(controller.signal)
         .then(snapshot => {
           if (!controller.signal.aborted) {
-            applyState(applyLiveHardware(current.current, snapshot, Date.now()))
+            const prevSamplesLen = current.current.samples.length
+            const next = applyLiveHardware(current.current, snapshot, Date.now())
+            applyState(next)
+            if (isSupabaseConfigured() && next.samples.length > prevSamplesLen) {
+              const latest = next.samples[next.samples.length - 1]
+              if (latest) void saveSensorSampleToSupabase(latest)
+            }
           }
         })
         .catch(() => {
@@ -157,6 +215,38 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   useEffect(() => {
     setPersistenceError(!provider.settings.save(state))
   }, [state, provider])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !hydratedRef.current) return
+    const timer = window.setTimeout(() => {
+      void saveFarmSettingsToSupabase(state.settings)
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [state.settings])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !hydratedRef.current) return
+    const newAnalyses = state.analyses.filter(item => {
+      if (syncedAnalysisIds.current.has(item.id)) return false
+      syncedAnalysisIds.current.add(item.id)
+      return item.source.startsWith('AI model')
+    })
+    if (newAnalyses.length > 0) void saveAnalysesToSupabase(newAnalyses)
+
+    const newRecords = state.records.filter(item => {
+      if (syncedRecordIds.current.has(item.id)) return false
+      syncedRecordIds.current.add(item.id)
+      return item.source === 'AI model' || !state.settings.demo
+    })
+    if (newRecords.length > 0) void saveActivityRecordsToSupabase(newRecords)
+
+    const newAlerts = state.alerts.filter(item => {
+      if (syncedAlertIds.current.has(item.id)) return false
+      syncedAlertIds.current.add(item.id)
+      return item.description.startsWith('AI model.') || !state.settings.demo
+    })
+    if (newAlerts.length > 0) void saveAlertsToSupabase(newAlerts)
+  }, [state.analyses, state.records, state.alerts, state.settings.demo])
 
   useEffect(() => {
     if (!feedback) return
@@ -186,9 +276,21 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     try {
       const captured = await captureLiveCameraSnapshot(signal)
       if (signal?.aborted) return
-      commit(addLiveSnapshot(current.current, captured.imageUrl, captured.filename, captured.at, 'Manual control'), 'manual')
+      const next = addLiveSnapshot(current.current, captured.imageUrl, captured.filename, captured.at, 'Manual control')
+      const addedSnapshot = next.snapshots[0]
+      commit(next, 'manual')
       setNow(captured.at)
       notify('ESP32-CAM image captured.')
+      if (isSupabaseConfigured() && addedSnapshot) {
+        void uploadSnapshotToSupabase(captured.blob, addedSnapshot).then(publicUrl => {
+          if (!publicUrl || signal?.aborted) return
+          const prev = current.current
+          applyState({
+            ...prev,
+            snapshots: prev.snapshots.map(item => (item.id === addedSnapshot.id ? { ...item, imageUrl: publicUrl } : item)),
+          })
+        })
+      }
     } catch {
       if (signal?.aborted) return
       if (current.current.settings.demo) {
@@ -201,7 +303,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         notify('Could not capture from ESP32-CAM. Check the camera connection or backend.', false)
       }
     }
-  }, [commit, notify, provider.camera])
+  }, [applyState, commit, notify, provider.camera])
   return <FarmContext.Provider value={{
     state, now, provider, feedback, apiHealth, setApiHealth,
     analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
