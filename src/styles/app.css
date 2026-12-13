@@ -336,10 +336,12 @@ input[type=checkbox] { accent-color: var(--forest); width: 17px; height: 17px; f
 
 .device-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 9px; }
 .device-card > p { margin-top: 3px; }
-.table-wrap { min-width: 0; }
+.table-wrap { min-width: 0; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .77rem; }
 th { font-size: .71rem; color: #385846; font-weight: 690; background: #f1f6ee; }
 th, td { border-bottom: 1px solid var(--line); padding: 9px 7px; overflow-wrap: anywhere; vertical-align: top; }
+.table-wrap th:is(:nth-child(1), :nth-child(2), :nth-child(5)),
+.table-wrap td:is(:nth-child(1), :nth-child(2), :nth-child(5)) { white-space: nowrap; width: 1%; }
 td:nth-child(3) { font-weight: 630; }
 .pagination { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: .8rem; color: var(--muted); }
 .empty-state { min-height: 110px; border: 1px dashed #dce8d9; color: var(--muted); background: #f9fbf8; border-radius: 12px; display: grid; align-content: center; justify-items: center; text-align: center; gap: 5px; padding: 12px; font-size: .84rem; }
@@ -459,6 +461,7 @@ td:nth-child(3) { font-weight: 630; }
   .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
   .table-wrap tr { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .table-wrap td { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 10px; padding: 3px 0; border: 0; }
+  .table-wrap td:is(:nth-child(1), :nth-child(2), :nth-child(5)) { white-space: normal; width: auto; }
   .table-wrap td::before { content: attr(data-label); color: var(--muted); font-weight: 640; }
   .button, .form-stack input:not([type=checkbox]), .form-stack select, .form-grid input:not([type=checkbox]), .form-grid select { min-height: 42px; }
   .panel-heading .button, .section-heading .button, .filter-tabs .button, .hero .button { min-height: 37px; }
