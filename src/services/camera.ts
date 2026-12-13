@@ -35,14 +35,14 @@ export function addLiveSnapshot(
   now: number,
   source: 'Manual control' | 'Automation' = 'Manual control',
 ): FarmState {
-  const snapshot = { id: makeId('image', now), at: now, image: 0, imageUrl, filename }
+  const snapshot = { id: makeId('image', now), at: now, image: 0, imageUrl, filename, live: true }
   const updated: FarmState = {
     ...state,
     snapshots: [snapshot, ...state.snapshots].slice(0, 24),
     lastCameraTick: now,
     devices: { ...state.devices, camera: { ...state.devices.camera, lastSeen: now } },
   }
-  return record(updated, { at: now, type: 'camera', value: 'Snapshot', status: 'Captured', source, description: 'ESP32-CAM image captured.' })
+  return record(updated, { at: now, type: 'camera', value: 'Snapshot', status: 'Captured', source, description: 'ESP32-CAM image captured.', live: true })
 }
 
 export async function captureLiveCameraSnapshot(signal?: AbortSignal): Promise<{ blob: Blob; filename: string; imageUrl: string; at: number }> {

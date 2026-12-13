@@ -13,8 +13,11 @@ export function sameForecastLocation(a: ForecastLocation, b: ForecastLocation) {
 export interface WeatherProvider { forecast(state: FarmState): Forecast | null }
 export const demoWeather: WeatherProvider = {
   forecast(state) {
-    if (state.weather.mode === 'unavailable') return null
     const live = state.weather.live
+    if (!state.settings.demo) {
+      return live && live.location === state.settings.location ? live : null
+    }
+    if (state.weather.mode === 'unavailable') return null
     if (live && live.location === state.settings.location && state.weather.mode !== 'rain') {
       return state.weather.mode === 'stale' ? { ...live, updatedAt: state.weather.updatedAt } : live
     }

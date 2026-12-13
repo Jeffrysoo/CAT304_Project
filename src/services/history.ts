@@ -3,7 +3,8 @@ import { sensorIds, type FarmState, type HistoryRecord, type SensorSample } from
 import { dateText, makeId } from '../utils/format'
 
 export function record(state: FarmState, entry: Omit<HistoryRecord, 'id'>) {
-  return { ...state, records: [{ ...entry, id: makeId(entry.type, entry.at) }, ...state.records].filter(row => row.at >= entry.at - 31 * DAY).slice(0, 1200) }
+  const live = entry.live ?? (!state.settings.demo || entry.source === 'AI model')
+  return { ...state, records: [{ ...entry, live, id: makeId(entry.type, entry.at) }, ...state.records].filter(row => row.at >= entry.at - 31 * DAY).slice(0, 1200) }
 }
 
 export function appendSample(state: FarmState, sample: SensorSample) {
@@ -17,7 +18,7 @@ export function sensorRecords(samples: SensorSample[]): HistoryRecord[] {
     const value = sample.values[id]
     return value === undefined ? [] : [{
       id: `${id}-${sample.at}`, at: sample.at, type: id, value, status: 'Recorded',
-      source: 'Demo sensor' as const, description: `${SENSORS[id].label} (${SENSORS[id].unit})`,
+      source: sample.live ? 'Live sensor' as const : 'Demo sensor' as const, description: `${SENSORS[id].label} (${SENSORS[id].unit})`, live: sample.live,
     }]
   }))
 }

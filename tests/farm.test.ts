@@ -6,7 +6,7 @@ import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } 
 import { deviceConnection } from '../src/services/devices'
 import { applyLiveHardware, sendEmergencyStop } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
-import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
+import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, selectVisibleFarmState, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
@@ -471,6 +471,49 @@ test('createFarm populates enough demo history, results, and alerts to fill visi
   assert.ok(farm.records.filter(row => row.type === 'watering').length >= 5)
   assert.ok(farm.records.filter(row => row.type === 'fertilizer').length >= 5)
   assert.ok(farm.alerts.length >= 3)
+})
+
+test('selectVisibleFarmState hides fake data in Live Mode while keeping live data, and shows both in Demo Mode', () => {
+  let farm = createFarm(start)
+  farm = addLiveSnapshot(farm, 'https://example.supabase.co/snap.jpg', 'esp32-live.jpg', start + 1000)
+  farm = applyAnalysisResults(farm, [{
+    id: 'ai-fresh-1', kind: 'freshness', label: 'Fresh', score: 95, at: start + 1500,
+    source: 'AI model · esp32-live.jpg', explanation: 'Model confidence is 95%.', attention: false,
+  }], start + 1500, 'AI model')
+
+  let liveMode = changeSettings(farm, { ...farm.settings, demo: false }, start + 2000)
+  liveMode = applyLiveHardware(liveMode, {
+    timestamp: start + 3000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 3000 },
+      soil: { connection: 'online', last_seen: start + 3000 },
+    },
+    sensors: { moisture: { value: 44, at: start + 3000 } },
+    actuators: {},
+  }, start + 3000)
+
+  const liveVisible = selectVisibleFarmState(liveMode)
+  assert.equal(liveVisible.samples.length, 1)
+  assert.equal(liveVisible.samples[0].live, true)
+  assert.equal(liveVisible.snapshots.length, 1)
+  assert.equal(liveVisible.snapshots[0].filename, 'esp32-live.jpg')
+  assert.equal(liveVisible.analyses.length, 1)
+  assert.equal(liveVisible.analyses[0].id, 'ai-fresh-1')
+  assert.equal(liveVisible.records.every(r => r.live === true || r.source === 'AI model'), true)
+  assert.equal(liveVisible.alerts.length, 0)
+  assert.equal(liveVisible.lastWatering, null)
+  assert.equal(liveVisible.lastFertilizing, null)
+  assert.equal(liveVisible.devices.pump.lastSeen, null)
+  assert.equal(demoWeather.forecast(liveVisible), null)
+
+  const backToDemo = changeSettings(liveMode, { ...liveMode.settings, demo: true }, start + 4000)
+  const demoVisible = selectVisibleFarmState(backToDemo)
+  assert.ok(demoVisible.samples.length > 1)
+  assert.ok(demoVisible.snapshots.length > 1)
+  assert.ok(demoVisible.analyses.length > 1)
+  assert.ok(demoVisible.alerts.length >= 3)
+  assert.ok(demoWeather.forecast(demoVisible) !== null)
 })
 
 test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts hardware emergency state', async () => {

@@ -7,7 +7,7 @@ export type SensorStatus = 'normal' | 'warning' | 'critical' | 'unavailable' | '
 export type Severity = 'info' | 'warning' | 'critical'
 export type AlertCategory = 'Environment' | 'Freshness' | 'Disease' | 'Low reservoir' | 'Device connection' | 'Irrigation' | 'Fertilization' | 'System'
 export type RecordType = SensorId | 'freshness' | 'disease' | 'camera' | 'watering' | 'water' | 'fertilizer' | 'rain-skip' | 'device' | 'system'
-export type HistorySource = 'Demo sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'AI model' | 'Manual control' | 'Automation' | 'System'
+export type HistorySource = 'Demo sensor' | 'Live sensor' | 'Simulator' | 'Demo camera' | 'Demo analysis' | 'AI model' | 'Manual control' | 'Automation' | 'System'
 export type WeatherCondition = 'Partly cloudy' | 'Light rain' | 'Thunderstorms' | 'Sunny' | 'Cloudy'
 export type Scenario =
   | 'normal'
@@ -32,16 +32,16 @@ export type Scenario =
 export interface Threshold { min: number; max: number }
 export interface SensorDefinition extends Threshold { label: string; unit: string; initial: number; device: DeviceId; color: string; limit: number; floor: number; step: number }
 export interface SensorReading { value: number | null; at: number | null; quality: Quality; manual: boolean }
-export interface SensorSample { at: number; values: Partial<Record<SensorId, number>> }
+export interface SensorSample { at: number; values: Partial<Record<SensorId, number>>; live?: boolean }
 export interface Device { connection: Connection; lastSeen: number | null; label: string }
-export interface Snapshot { id: string; at: number; image: number; imageUrl?: string; filename?: string }
+export interface Snapshot { id: string; at: number; image: number; imageUrl?: string; filename?: string; live?: boolean }
 export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; explanation: string; attention: boolean }
 export interface AnalysisInput { source: string; width: number; height: number; bytes: number }
 export interface WeatherCoordinates { latitude: number; longitude: number; timeZone?: string }
 export interface ForecastPeriod { at: number; condition: WeatherCondition; temperature: number; rainChance: number; rainfall: number }
 export interface Forecast extends ForecastPeriod { location: string; updatedAt: number; humidity: number; wind: number; hourly: ForecastPeriod[]; daily: ForecastPeriod[]; timeZone?: string }
-export interface Alert { id: string; key?: string; category: AlertCategory; title: string; description: string; severity: Severity; at: number; read: boolean; acknowledged: boolean; resolved?: boolean; route: string }
-export interface HistoryRecord { id: string; at: number; type: RecordType; value: string | number; status: string; source: HistorySource; description: string }
+export interface Alert { id: string; key?: string; category: AlertCategory; title: string; description: string; severity: Severity; at: number; read: boolean; acknowledged: boolean; resolved?: boolean; route: string; live?: boolean }
+export interface HistoryRecord { id: string; at: number; type: RecordType; value: string | number; status: string; source: HistorySource; description: string; live?: boolean }
 export interface IrrigationSettings { enabled: boolean; trigger: number; target: number; runtime: number; cooldown: number; cutoff: number; weatherAware: boolean; fallback: 'hold' | 'soil' }
 export interface FertilizerSchedule { id: string; start: number; everyDays: number }
 export interface FertilizerSettings { enabled: boolean; dosage: number; schedules: FertilizerSchedule[] }

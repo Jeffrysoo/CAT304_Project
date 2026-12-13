@@ -68,6 +68,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
       image: 0,
       imageUrl: String(row.public_url),
       filename: String(row.filename),
+      live: true,
     }))
 
     const alerts: Alert[] = (alertsRes.data ?? []).map(row => ({
@@ -82,6 +83,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
       acknowledged: Boolean(row.acknowledged),
       resolved: Boolean(row.resolved),
       route: String(row.route),
+      live: true,
     }))
 
     const records: HistoryRecord[] = (recordsRes.data ?? []).map(row => ({
@@ -92,6 +94,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
       status: String(row.status),
       source: String(row.source) as HistoryRecord['source'],
       description: String(row.description),
+      live: true,
     }))
 
     const samples: SensorSample[] = (samplesRes.data ?? [])
@@ -101,7 +104,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
           const val = row[id]
           if (typeof val === 'number') values[id] = val
         }
-        return { at: Date.parse(String(row.recorded_at)), values }
+        return { at: Date.parse(String(row.recorded_at)), values, live: true }
       })
       .reverse()
 

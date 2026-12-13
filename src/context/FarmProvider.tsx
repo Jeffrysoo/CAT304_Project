@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
-import { createFarm, demoImageInput, restartFarm } from '../services/farm'
+import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
 import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
 import {
@@ -304,8 +304,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       }
     }
   }, [applyState, commit, notify, provider.camera])
+  const visibleState = useMemo(() => selectVisibleFarmState(state), [state])
   return <FarmContext.Provider value={{
-    state, now, provider, feedback, apiHealth, setApiHealth,
+    state: visibleState, now, provider, feedback, apiHealth, setApiHealth,
     analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
   }}>{children}</FarmContext.Provider>
 }

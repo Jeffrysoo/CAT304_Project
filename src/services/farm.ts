@@ -255,5 +255,36 @@ export function setAlertStatus(state: FarmState, id: string | null, acknowledge 
   return { ...state, alerts: state.alerts.map(alert => id === null || alert.id === id ? { ...alert, read: true, acknowledged: alert.acknowledged || acknowledge } : alert) }
 }
 
+export function selectVisibleFarmState(state: FarmState): FarmState {
+  if (state.settings.demo) return state
+
+  const records = state.records.filter(row => row.live === true || row.source === 'AI model')
+  const devices = Object.fromEntries(
+    deviceIds.map(id => [
+      id,
+      { ...state.devices[id], lastSeen: state.liveHardware?.devices?.[id]?.last_seen ?? null },
+    ]),
+  ) as FarmState['devices']
+  const sensors = Object.fromEntries(
+    sensorIds.map(id => {
+      const liveReading = state.liveHardware?.sensors?.[id]
+      return [id, liveReading ? state.sensors[id] : { ...state.sensors[id], at: null }]
+    }),
+  ) as FarmState['sensors']
+
+  return {
+    ...state,
+    devices,
+    sensors,
+    samples: state.samples.filter(sample => sample.live === true),
+    snapshots: state.snapshots.filter(snapshot => snapshot.live === true || Boolean(snapshot.imageUrl)),
+    analyses: state.analyses.filter(result => result.source.startsWith('AI model')),
+    records,
+    alerts: state.alerts.filter(alert => alert.live === true || alert.description.startsWith('AI model.')),
+    lastWatering: records.find(row => row.type === 'watering')?.at ?? null,
+    lastFertilizing: records.find(row => row.type === 'fertilizer')?.at ?? null,
+  }
+}
+
 export const demoImageInput = { source: 'Demo camera', width: 1024, height: 768, bytes: 0 }
 export const scheduleId = () => makeId('schedule', Date.now())

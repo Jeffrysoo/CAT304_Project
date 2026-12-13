@@ -6,7 +6,8 @@ import { sensorStatus } from './sensors'
 export function addAlert(state: FarmState, alert: Omit<Alert, 'id' | 'read' | 'acknowledged'>) {
   if (alert.key && state.alerts.some(item => item.key === alert.key && !item.resolved)) return state
   const muted = alert.severity === 'info' ? !state.settings.notifications.events : alert.severity === 'warning' && !state.settings.notifications.warnings
-  return { ...state, alerts: [{ ...alert, id: makeId(alert.category, alert.at), read: muted, acknowledged: false }, ...state.alerts].slice(0, 300) }
+  const live = alert.live ?? (!state.settings.demo || alert.description.startsWith('AI model.'))
+  return { ...state, alerts: [{ ...alert, live, id: makeId(alert.category, alert.at), read: muted, acknowledged: false }, ...state.alerts].slice(0, 300) }
 }
 
 export function resolveCondition(state: FarmState, key: string) {

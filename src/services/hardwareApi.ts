@@ -87,7 +87,7 @@ export function applyLiveHardware(state: FarmState, snapshot: LiveHardwareSnapsh
       const val = getReading(next, id, now)
       return val === null ? [] : [[id, val]]
     }))
-    next = appendSample(next, { at: now, values })
+    next = appendSample(next, { at: now, values, live: true })
   }
   return next
 }
