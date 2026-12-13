@@ -44,7 +44,10 @@ function prefixStream(stream, label, target) {
   })
 }
 
-const backend = spawn(venvPython, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', '8000'], {
+const backendArgs = ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', '8000']
+if (existsSync(join(backendDir, '.env.local'))) backendArgs.push('--env-file', '.env.local')
+
+const backend = spawn(venvPython, backendArgs, {
   cwd: backendDir,
   stdio: ['ignore', 'pipe', 'pipe'],
 })

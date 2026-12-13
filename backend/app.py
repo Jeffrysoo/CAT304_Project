@@ -9,10 +9,12 @@ from contextlib import asynccontextmanager
 import io
 import json
 import logging
+from math import isfinite
 import os
 from pathlib import Path
+from threading import Lock
 import time
-from typing import Literal
+from typing import Annotated, Literal
 import urllib.error
 import urllib.request
 import uuid
@@ -21,7 +23,9 @@ from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
+
+from sensor_history import sensor_history_worker
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
@@ -73,6 +77,7 @@ FRESHNESS_LABELS = ("Fresh", "Not so fresh", "Wilting")
 
 logger = logging.getLogger(__name__)
 state: dict = {}
+sensor_lock = Lock()
 hardware: dict = {
     "last_seen": {},
     "sensors": {},
@@ -84,6 +89,33 @@ hardware: dict = {
     "config_updated_at": None,
     "events": [],
 }
+
+
+def read_hardware_sensors():
+    with sensor_lock:
+        return hardware["sensors"].copy()
+
+
+def normalize_sensor_value(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        reading = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return reading if isfinite(reading) else None
+
+
+SensorValue = Annotated[float | None, BeforeValidator(normalize_sensor_value)]
+
+
+class TelemetrySensors(BaseModel):
+    moisture: SensorValue = None
+    temperature: SensorValue = None
+    humidity: SensorValue = None
+    light: SensorValue = None
+    ph: SensorValue = None
+    reservoir: SensorValue = None
 
 
 class HardwareEvent(BaseModel):
@@ -99,7 +131,7 @@ class HardwareEvent(BaseModel):
 class TelemetryPayload(BaseModel):
     device_id: str = "controller"
     devices_online: list[str] = Field(default_factory=list)
-    sensors: dict[str, float | None] = Field(default_factory=dict)
+    sensors: TelemetrySensors = Field(default_factory=TelemetrySensors)
     actuators: dict[str, str] = Field(default_factory=dict)
     events: list[HardwareEvent] = Field(default_factory=list)
 
@@ -187,8 +219,11 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("Could not load the freshness model at %s", FRESHNESS_MODEL_PATH)
 
-    yield
-    state.clear()
+    try:
+        async with sensor_history_worker(read_hardware_sensors, HEARTBEAT_TIMEOUT_SEC):
+            yield
+    finally:
+        state.clear()
 
 
 app = FastAPI(title="HarvestGuard - Plant Disease Inference API", lifespan=lifespan)
@@ -388,11 +423,19 @@ def post_telemetry(payload: TelemetryPayload):
         if dev_id in DEVICE_IDS:
             last_seen[dev_id] = now_ms
 
-    for sensor_id, value in payload.sensors.items():
-        if sensor_id not in SENSOR_TO_DEVICE:
-            continue
-        hardware["sensors"][sensor_id] = {"value": value, "at": now_ms}
-        last_seen[SENSOR_TO_DEVICE[sensor_id]] = now_ms
+    readings = payload.sensors.model_dump(exclude_unset=True)
+    with sensor_lock:
+        for sensor_id, value in readings.items():
+            hardware["sensors"][sensor_id] = {"value": value, "at": now_ms}
+            last_seen[SENSOR_TO_DEVICE[sensor_id]] = now_ms
+
+        if payload.device_id == "controller" and "moisture" in readings:
+            # The controller omits DHT11 fields on read failures. Clear previous
+            # values without extending the climate device's last-seen timestamp.
+            for sensor_id in ("temperature", "humidity"):
+                previous = hardware["sensors"].get(sensor_id)
+                if sensor_id not in readings and previous is not None and previous["value"] is not None:
+                    hardware["sensors"][sensor_id] = {"value": None, "at": now_ms}
 
     for actuator_id, status in payload.actuators.items():
         if actuator_id in ("pump", "dispenser"):
@@ -463,7 +506,7 @@ def get_telemetry():
         "emergency": hardware["emergency"],
         "config_updated_at": hardware["config_updated_at"],
         "devices": devices,
-        "sensors": hardware["sensors"],
+        "sensors": read_hardware_sensors(),
         "actuators": hardware["actuators"],
         "events": hardware["events"],
     }

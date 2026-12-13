@@ -23,7 +23,6 @@ import {
   saveAlertsToSupabase,
   saveDeviceStatusToSupabase,
   saveFarmSettingsToSupabase,
-  saveSensorSampleToSupabase,
   subscribeToSupabaseRealtime,
   uploadSnapshotToSupabase,
 } from '../services/supabase'
@@ -280,14 +279,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           const nowMs = Date.now()
           if (hasOnlineLiveDevice(snapshot)) {
             setLocalGatewayConnected(true)
-            const prevSamplesLen = current.current.samples.length
-            const next = applyLiveHardware(current.current, snapshot, nowMs)
-            applyState(next)
+            applyState(applyLiveHardware(current.current, snapshot, nowMs))
             if (isSupabaseConfigured()) {
-              if (next.samples.length > prevSamplesLen) {
-                const latest = next.samples[next.samples.length - 1]
-                if (latest) void saveSensorSampleToSupabase(latest)
-              }
               void saveDeviceStatusToSupabase(snapshot)
             }
           } else {
@@ -301,7 +294,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         })
     }
     poll()
-    const timer = window.setInterval(poll, 3000)
+    const timer = window.setInterval(poll, 5000)
     return () => {
       controller.abort()
       window.clearInterval(timer)

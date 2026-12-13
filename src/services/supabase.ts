@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { SENSORS } from '../data/farm'
 import { sensorIds, type Alert, type AnalysisResult, type HistoryRecord, type LiveHardwareSnapshot, type SensorSample, type Settings, type Snapshot } from '../types/farm'
 
 const FARM_ID = 'default'
@@ -107,7 +108,8 @@ function mapSampleRow(row: Record<string, unknown>): SensorSample {
   const values: SensorSample['values'] = {}
   for (const id of sensorIds) {
     const val = row[id]
-    if (typeof val === 'number') values[id] = val
+    const { floor, limit } = SENSORS[id]
+    if (typeof val === 'number' && Number.isFinite(val) && val >= floor && val <= limit) values[id] = val
   }
   return { at: Date.parse(String(row.recorded_at)), values, live: true }
 }
@@ -282,26 +284,6 @@ export async function uploadSnapshotToSupabase(blob: Blob, snapshot: Pick<Snapsh
   } catch (err) {
     console.warn('Supabase snapshot upload failed:', err)
     return null
-  }
-}
-
-export async function saveSensorSampleToSupabase(sample: SensorSample): Promise<void> {
-  const supabase = getSupabaseClient()
-  if (!supabase) return
-  try {
-    const { error } = await supabase.from('sensor_readings').insert({
-      farm_id: FARM_ID,
-      recorded_at: new Date(sample.at).toISOString(),
-      moisture: sample.values.moisture ?? null,
-      temperature: sample.values.temperature ?? null,
-      humidity: sample.values.humidity ?? null,
-      light: sample.values.light ?? null,
-      ph: sample.values.ph ?? null,
-      reservoir: sample.values.reservoir ?? null,
-    })
-    if (error) console.warn('Supabase sensor reading insert error:', error.message)
-  } catch (err) {
-    console.warn('Supabase sensor reading insert failed:', err)
   }
 }
 
