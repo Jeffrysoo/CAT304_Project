@@ -851,3 +851,24 @@ test('mergeAlert preserves monotonic read, acknowledged, and resolved flags agai
   assert.equal(merged.resolved, true)
   assert.deepEqual(mergeAlert(undefined, staleIncoming), staleIncoming)
 })
+
+test('applyLiveHardware tolerates missing sensors map and displayedSensorReading falls back to cloud sensor_latest', () => {
+  const live = changeSettings(createFarm(start), { ...createFarm(start).settings, demo: false }, start + 1000)
+  const snapshotWithoutSensors = {
+    timestamp: start + 2000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online' as const, last_seen: start + 2000 },
+      soil: { connection: 'online' as const, last_seen: start + 2000 },
+    },
+    actuators: {},
+  } as unknown as Parameters<typeof applyLiveHardware>[1]
+
+  const updated = applyLiveHardware(live, snapshotWithoutSensors, start + 2000)
+  const displayed = displayedSensorReading(updated, 'moisture', start + 4000, {
+    moisture: { value: 26, at: start + 3000 },
+  })
+  assert.equal(displayed.value, 26)
+  assert.equal(displayed.cloud, true)
+  assert.equal(displayed.status, 'warning')
+})

@@ -48,7 +48,7 @@ function sensorValueStatus(state: FarmState, id: SensorId, value: number): Senso
 }
 
 export function displayedSensorReading(state: FarmState, id: SensorId, now: number, cloud: CloudSensorReadings) {
-  const local = state.liveHardware?.devices.controller?.connection === 'online' && state.liveHardware.sensors[id]
+  const local = state.liveHardware?.devices?.controller?.connection === 'online' && state.liveHardware.sensors?.[id]
   const remote = cloud[id]
   if (state.settings.demo || local || !remote) {
     return { value: getReading(state, id, now), at: state.sensors[id].at, status: sensorStatus(state, id, now), cloud: false }

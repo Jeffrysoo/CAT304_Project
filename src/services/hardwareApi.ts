@@ -19,7 +19,7 @@ export function isLocalGatewayConnected(): boolean {
 }
 
 export function hasOnlineLiveDevice(snapshot: LiveHardwareSnapshot | null): boolean {
-  if (!snapshot) return false
+  if (!snapshot?.devices) return false
   return Object.values(snapshot.devices).some(dev => dev?.connection === 'online')
 }
 
@@ -332,9 +332,18 @@ export function applyLiveHardware(
     return sensorAlerts(syncLiveDeviceAlerts(state, base, now), now, previousStatuses)
   }
 
+  const devicesMap = snapshot.devices ?? {}
+  const sensorsMap = snapshot.sensors ?? {}
+  const normalizedSnapshot: LiveHardwareSnapshot = {
+    ...snapshot,
+    devices: devicesMap,
+    sensors: sensorsMap,
+    actuators: snapshot.actuators ?? {},
+  }
+
   const devices = { ...state.devices }
   for (const id of deviceIds) {
-    const seen = snapshot.devices[id]?.last_seen
+    const seen = devicesMap[id]?.last_seen
     if (typeof seen === 'number') {
       devices[id] = { ...devices[id], lastSeen: seen }
     }
@@ -342,11 +351,11 @@ export function applyLiveHardware(
 
   const sensors = { ...state.sensors }
   let sensorUpdated = false
-  const controllerOnline = snapshot.devices.controller?.connection === 'online'
+  const controllerOnline = devicesMap.controller?.connection === 'online'
 
   for (const id of sensorIds) {
-    const reading = snapshot.sensors[id]
-    const deviceOnline = controllerOnline && snapshot.devices[SENSORS[id].device]?.connection === 'online'
+    const reading = sensorsMap[id]
+    const deviceOnline = controllerOnline && devicesMap[SENSORS[id].device]?.connection === 'online'
     if (!reading || !deviceOnline) continue
 
     const prev = sensors[id]
@@ -358,7 +367,7 @@ export function applyLiveHardware(
     sensorUpdated = true
   }
 
-  let next: FarmState = { ...state, liveHardware: snapshot, devices, sensors }
+  let next: FarmState = { ...state, liveHardware: normalizedSnapshot, devices, sensors }
   if (sensorUpdated && appendToSamples) {
     const values = Object.fromEntries(sensorIds.flatMap(id => {
       const val = getReading(next, id, now)
