@@ -2,12 +2,16 @@
 
 Grow smarter, naturally.
 
-HarvestGuard is a responsive smart farm monitoring and automation web application for a university group innovation project. It combines simulated farm sensors, weather, irrigation, and freshness monitoring with a live **FastAPI + MobileNetV2** plant disease inference backend (`38` PlantVillage classes across `14` crops), and automatically falls back to local analysis if the AI backend is offline.
+HarvestGuard is a responsive smart farm monitoring and automation web application. It has an optional IoT hardware and a **Supabase** cloud sync to support both **Live Mode** (real ESP32 sensors, actuators, and ESP32-CAM hardware) and **Demo Mode** (full farm simulation).
+
+The backend contains two trained **MobileNetV2** AI models, **Plant Disease Detection** (`38` PlantVillage classes across `14` crops) and **Plant Freshness Classification** (`Fresh`, `Not so fresh`, `Wilting`), and automatically falls back to local analysis in Demo Mode if the AI backend is offline.
 
 ## Prerequisites
 
 - **Node.js** 22.12 or later and **npm**
-- **Python 3** (for the Disease AI backend)
+- **Python 3**
+- **Optional**: A **Supabase** (for cloud persistence, image storage, and multi-instance real-time sync)
+- **Optional**: **ESP32** main controller, **ESP32-CAM**, and other sensor hardwares
 
 ## Install, Run, and Stop
 
@@ -21,7 +25,7 @@ From this directory (`CAT304_Project`):
 
    *(PowerShell users whose execution policy blocks `npm` can use `npm.cmd` in place of `npm`.)*
 
-2. **Start everything** (Frontend + FastAPI backend + MobileNetV2 model):
+2. **Start everything** (Frontend + backend + AI models):
 
    ```sh
    npm start
@@ -29,7 +33,7 @@ From this directory (`CAT304_Project`):
 
    On first run, `npm start` automatically creates `backend/.venv` and installs `backend/requirements.txt`. Once ready:
    - **Web app**: [http://127.0.0.1:5173](http://127.0.0.1:5173)
-   - **Disease AI API**: [http://127.0.0.1:8000](http://127.0.0.1:8000) (docs at `/docs`, health at `/health`)
+   - **FastAPI Backend**: [http://127.0.0.1:8000](http://127.0.0.1:8000) (API docs at `/docs`, disease health at `/health`, freshness health at `/freshness/health`)
 
 3. **Stop everything**:
 
@@ -37,7 +41,7 @@ From this directory (`CAT304_Project`):
 
 ### Other Commands
 
-- **Frontend only** (runs with offline fallback for disease analysis):
+- **Frontend only** (runs with offline fallback for AI analysis):
 
   ```sh
   npm run dev
@@ -53,38 +57,69 @@ From this directory (`CAT304_Project`):
   npm run preview
   ```
 
-- **Custom AI API URL**: Set `VITE_DISEASE_API_URL` if the backend runs on a different host/port (defaults to `http://127.0.0.1:8000`).
+- **Backend tests**:
+
+  ```sh
+  python -m unittest discover -s backend -p "test_*.py"
+  ```
 
 Vite produces a static application in `dist/`. Serve that directory over HTTP. The app uses hash-based routes so static hosting can serve each route from the same entry point.
 
-## Features & Demonstration
+## Configuration & Environment Variables
 
-- **Overview** shows farm status, six sensors, latest camera snapshot, quick controls, local weather, recent alerts, activity timeline, and sustainability estimates.
-- **Environment** offers per-sensor charts, range statistics, configurable target thresholds, and a **Sensor Simulator** for manual, invalid, missing, or stale readings.
-- **Plant Health** includes:
-  - **Camera Monitoring**: manual capture, periodic automatic capture, capture interval settings, and snapshot gallery. Every new capture (manual or automated) automatically runs the Disease AI model.
-  - **Freshness Monitoring**: latest classification, confidence trend chart, and previous results (up to 5 shown).
-  - **Disease Monitoring**: live MobileNetV2 predictions (with offline fallback), confidence trend chart, and previous results (up to 5 shown).
-  - **Image Upload**: drag-and-drop, file picker (JPEG/PNG/WebP up to 8 MB), `Ctrl+V` clipboard paste with preview confirmation, and snapshot check.
-- **Automation** includes irrigation and fertilization rules, manual confirmation, automatic timeout, cooldown, emergency stop, and disconnected-device safety checks.
-- **Weather** provides hourly and seven-day forecasts plus a **Forecast Simulator** to test rain holds and missing/outdated forecast fallbacks.
-- **History** provides sensor, freshness, and resource-use charts, paginated records, date and measurement filters, and CSV export.
-- **Alerts, Devices, and Settings** cover warning acknowledgement, unread notifications, **Device Connection Simulator**, farm preferences, intervals, **Demo Mode** controls, and confirmed resets.
+Both `.env.local` and `backend/.env` are gitignored so secret keys stay out of version control.
 
-The easiest way to demonstrate a warning is to choose **Dry soil** under **Demo controls** on Overview. After restoring normal conditions, apply **Rain expected** then **Dry soil** to see an automation hold. **Low water reservoir** and **ESP32 disconnected** exercise other safety rules. Apply **Possible plant disease** to generate a diagnostic alert.
+### Frontend (`.env.local`, see [`.env.example`](.env.example))
 
-Settings and recent history persist in `localStorage` for the browser origin. Keep one tab active because each open tab runs its own simulation loop. Pausing **Demo Mode** stops simulated equipment. The timezone is `Asia/Kuala_Lumpur`, with Penang, Celsius, and metric display as defaults.
+- `VITE_DISEASE_API_URL` *(optional)* — FastAPI backend URL (defaults to `http://127.0.0.1:8000`).
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` *(optional)* — Enables Supabase cloud persistence, image storage, and real-time sync across multiple web instances.
+
+### Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example))
+
+- `SUPABASE_URL` and `SUPABASE_SECRET_KEY` *(optional)* — Enables server-side logging of live ESP32 sensor readings to Supabase (`sensor_readings` and `sensor_latest`) at the configured Reading Interval.
+- `SENSOR_HISTORY_INTERVAL_SEC` *(optional, default `60`)* — Fallback server-side sensor logging interval in seconds (overridden by the farm's synced Reading Interval).
+- Additional optional overrides: `ESP32_CAM_URL`, `HEARTBEAT_TIMEOUT_SEC` (default `30`), `CONF_THRESHOLD` (default `0.70`), and `MAX_UPLOAD_MB` (default `15`).
+
+## Features & Pages
+
+- **Overview**: Displays system status (`System online` / `System offline`), **5 sensors** (Soil Moisture, Temperature, Air Humidity, Light Intensity, Water Reservoir), selectable Environmental Trends chart, latest camera snapshot, Quick Actions (`Capture and Analyze`, `Analyze Latest Image` when a snapshot is available, actuator controls, and Emergency Stop), local weather, recent alerts, activity timeline, sustainability estimates, and categorized **Demo Controls** (in Demo Mode: *System & Safety*, *Environment & Sensors*, *Plant Health*, *Weather*, and *Devices & Faults*).
+- **Environment**: Per-sensor charts, range statistics, configurable target thresholds, and a **Sensor Simulator** (Demo Mode) for manual, automatic, invalid, missing, or stale readings.
+- **Plant Health**:
+  - **Camera Monitoring**: `Capture and Analyze` (uses real ESP32-CAM in Live Mode, falls back to demo camera in Demo Mode), periodic automatic capture, snapshot gallery, and `Analyze Selected Image`. Every captured and uploaded image runs **both** Freshness AI and Disease AI.
+  - **Freshness Monitoring & Disease Monitoring**: Live MobileNetV2 predictions (with offline fallback in Demo Mode), confidence trend charts, previous results, and Live Mode filtering (only real/live results are shown in Live Mode).
+  - **Image Upload**: Drag-and-drop, file picker (JPEG/PNG/WebP), and `Ctrl+V` clipboard paste with preview confirmation. Uploaded images default to simulated/demo data, with a button to add them as real/live data.
+- **Automation**: Automatic irrigation and scheduled fertilization rules, weather-aware rain postponement (syncing up to 7-day forecast configuration to the ESP32 for edge decision-making), manual controls with confirmation, automatic timeout, cooldown, real-hardware Emergency Stop, and automatic button disabling when actuators or the controller are offline.
+- **Weather**: Live Open-Meteo hourly and 7-day forecasts (with location search and Malaysian city presets) plus a **Forecast Simulator** (`Normal Forecast`, `Sunny`, `Rain Expected`, `Forecast Unavailable`, `Outdated Forecast`).
+- **History**: Sensor, freshness, and resource-use charts, paginated records, date and measurement filters, and CSV export.
+- **Alerts**: Read/unread tracking, acknowledgement, an **Unacknowledged only** filter (hiding alerts that do not require acknowledgement), and live device-offline and sensor-fault alerts generated on status transitions by the gateway-connected instance.
+- **Devices**: Live or simulated connection status for **8 devices** (*ESP32 main controller*, *ESP32-CAM*, *Soil moisture sensor*, *Temperature and humidity*, *Light intensity sensor*, *Water reservoir sensor*, *Water pump*, *Fertilizer dispenser*) and a **Device Connection Simulator** in Demo Mode.
+- **Settings**: Farm preferences (`Asia/Kuala_Lumpur`, Penang, Celsius/metric defaults), Reading Interval and capture intervals, notification toggles, **Live Mode / Demo Mode** switch, and confirmed full demo data resets.
+
+### Demonstration Tips (Demo Mode)
+
+Under **Demo Controls** on **Overview**, choose **Dry Soil** to trigger a low-moisture warning and automatic irrigation. After restoring **Normal Growing Conditions**, apply **Rain Expected** then **Dry Soil** to observe rain-hold postponement. **Low Water Reservoir**, **ESP32 Offline**, **Plant Wilting**, and **Possible Plant Disease** exercise safety cutoffs, offline alerts, and diagnostic workflows.
+
+## Cloud Sync & Multi-Instance Support
+
+When Supabase is configured, settings (`settings`), live and historical sensor readings (`sensor_latest`, `sensor_readings`), device connectivity (`device_status`), alerts (`alerts`), plant analyses (`plant_analyses`), snapshots (`images` + Supabase Storage), activity logs (`activity_records`), and remote actuator/emergency commands (`actuator_commands`) sync across multiple web instances in real time.
+
+- **Live Mode** displays only real/live data and live hardware state (locally via the FastAPI gateway or remotely via Supabase).
+- **Demo Mode** displays both live and simulated data.
+- Without Supabase, settings and recent state persist locally in `localStorage`.
 
 ## Current Implementation vs Future Integration
 
 | Capability | Current implementation | Future integration |
 | --- | --- | --- |
-| Soil, climate, light, pH, reservoir | Seeded history, timed updates, manual readings, per-device connectivity | Read and calibrate real sensors on the ESP32 |
-| Camera | Bundled botanical images, manual & periodic capture, snapshot gallery | ESP32-CAM live snapshots, optional stream, image storage |
-| Disease detection | Trained MobileNetV2 (`38` PlantVillage classes) served by local FastAPI backend, with offline fallback | Cloud/edge deployment and crop-specific fine-tuned models |
-| Freshness monitoring | Deterministic labels and scores for sample conditions | Trained freshness model served by an inference API |
-| Weather | Live Open-Meteo forecasts for Malaysian cities, with offline fallback and Forecast Simulator | Additional hyper-local weather stations |
-| Irrigation and fertilizer | Browser simulation with shared safety validation and estimated water and dosage | ESP32 firmware, verified actuator feedback, calibrated flow and dosage |
-| Notifications and records | Shared in-memory state persisted in `localStorage` | Backend persistence, multi-user rules, and notification delivery |
+| Soil, climate, light, reservoir sensors | Real ESP32 telemetry via FastAPI + Supabase logging at Reading Interval, plus Demo Mode simulator (5 sensors) | Additional soil nutrients (NPK/pH) and multi-zone probes |
+| Camera | Real ESP32-CAM live capture & heartbeat via FastAPI + Supabase Storage, plus Demo Mode bundled snapshots | Live video streaming and multi-angle cameras |
+| Disease detection | Trained MobileNetV2 (`38` PlantVillage classes) served by FastAPI (`/predict`), with Demo Mode offline fallback | Cloud/edge deployment and crop-specific fine-tuned models |
+| Freshness monitoring | Trained MobileNetV2 wilting model (`Fresh`, `Not so fresh`, `Wilting`) served by FastAPI (`/freshness/predict`), runs on all captures & uploads | Multi-crop freshness grading and ripeness stages |
+| Weather | Live Open-Meteo hourly & 7-day forecasts with location search, 7-day rain-hold config synced to ESP32, offline fallback & simulator | Hyper-local on-farm weather station integration |
+| Irrigation and fertilizer | Real ESP32 actuator commands, Emergency Stop, remote command queue via Supabase, weather-aware edge config, plus Demo Mode simulation | Calibrated flow-meter and dosage feedback sensors |
+| Persistence & multi-instance sync | Supabase PostgreSQL, Storage, and Realtime multi-instance sync, with `localStorage` fallback | Multi-user authentication, role-based access, and external push/email/SMS alerts |
 
-See [hardware and AI integration](docs/INTEGRATION.md) for architecture details and interfaces.
+## Further Documentation
+
+- [Hardware and AI Integration Guide](docs/INTEGRATION.md)
+- [Backend API & Telemetry Setup](backend/README.md)
