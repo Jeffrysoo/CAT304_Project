@@ -67,14 +67,14 @@ Vite produces a static application in `dist/`. Serve that directory over HTTP. T
 
 ## Configuration & Environment Variables
 
-Both `.env.local` and `backend/.env` are gitignored so secret keys stay out of version control.
+Both `.env.local` and `backend/.env.local` are gitignored so secret keys stay out of version control.
 
 ### Frontend (`.env.local`, see [`.env.example`](.env.example))
 
 - `VITE_DISEASE_API_URL` *(optional)* — FastAPI backend URL (defaults to `http://127.0.0.1:8000`).
 - `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` *(optional)* — Enables Supabase cloud persistence, image storage, and real-time sync across multiple web instances.
 
-### Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example))
+### Backend (`backend/.env.local`, see [`backend/.env.example`](backend/.env.example))
 
 - `SUPABASE_URL` and `SUPABASE_SECRET_KEY` *(optional)* — Enables server-side logging of live ESP32 sensor readings to Supabase (`sensor_readings` and `sensor_latest`) at the configured Reading Interval.
 - `SENSOR_HISTORY_INTERVAL_SEC` *(optional, default `60`)* — Fallback server-side sensor logging interval in seconds (overridden by the farm's synced Reading Interval).
