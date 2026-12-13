@@ -181,6 +181,7 @@ p.muted + .button, .button-row + p.muted, .inline-status + .muted { margin-top: 
 .chart-sensor-select { margin: -3px 0 0; }
 .chart-sensor-select select { min-height: 32px; font-size: .76rem; }
 .overview-chart .panel-heading { margin-bottom: 10px; }
+.overview-chart .filter-tabs { margin-bottom: 10px; }
 .camera-preview { position: relative; border-radius: 13px; overflow: hidden; background: #e5eddf; min-width: 0; height: clamp(242px, 29vw, 370px); }
 .camera-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
 .camera-preview--compact { height: 169px; }

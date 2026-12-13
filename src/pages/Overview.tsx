@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { Camera, ChevronDown, Clock3, Droplets, FlaskConical, Leaf, ScanLine, Sprout, Timer } from 'lucide-react'
+import { Camera, Clock3, Droplets, FlaskConical, Leaf, ScanLine, Sprout, Timer } from 'lucide-react'
 import { CameraPreview, HERO_IMAGE } from '../components/CameraPreview'
 import { SensorCard } from '../components/SensorCard'
 import { PlantHealthCard, ReservoirCard, WeatherCard } from '../components/FarmCards'
@@ -59,7 +59,7 @@ export function Overview() {
     </section>
     <div className="grid-wide section-block">
       <Panel title="Environmental Trends" subtitle="Explore changes in your growing conditions" className="overview-chart" action={<RangeSelect value={range} onChange={setRange} />}>
-        <label className="select-wrap chart-sensor-select"><span className="sr-only">Trend sensor</span><select value={sensor} onChange={event => setSensor(event.target.value as SensorId)}>{sensorIds.map(id => <option key={id} value={id}>{SENSORS[id].label}</option>)}</select><ChevronDown size={15} /></label>
+        <div className="filter-tabs" role="group" aria-label="Trend sensor">{sensorIds.map(id => <Button key={id} variant={sensor === id ? 'primary' : 'secondary'} aria-pressed={sensor === id} onClick={() => setSensor(id)}>{SENSORS[id].label}</Button>)}</div>
         <SensorChart id={sensor} data={series} range={range} units={state.settings.units} height={205} />
       </Panel>
       <Panel title="Plant Camera" subtitle={snapshot ? 'Captured ' + since(snapshot.at, now).toLowerCase() : 'Awaiting first snapshot'} action={<StatusBadge tone={cameraOnline(state) ? 'normal' : 'unavailable'}>{cameraOnline(state) ? 'Online' : 'Offline'}</StatusBadge>}>
