@@ -3,10 +3,15 @@ import { makeId } from '../utils/format'
 
 export const DISEASE_API_URL = (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
 
-export async function predictFreshnessWithApi(file: File, now: number): Promise<AnalysisResult> {
+export async function predictFreshnessWithApi(
+  file: Blob,
+  filename: string,
+  now: number,
+  signal?: AbortSignal,
+): Promise<AnalysisResult> {
   const form = new FormData()
-  form.append('file', file)
-  const response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form })
+  form.append('file', file, filename)
+  const response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form, signal })
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Freshness API error (${response.status}).`)
@@ -23,7 +28,7 @@ export async function predictFreshnessWithApi(file: File, now: number): Promise<
     label,
     score,
     at: now,
-    source: `AI model · ${file.name}`,
+    source: `AI model · ${filename}`,
     attention,
     explanation: `Model confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
   }
@@ -126,18 +131,38 @@ export function getSnapshotImageAsset(snapshot: Pick<Snapshot, 'image'>): { file
   return { filename, url: new URL(filename, mediaRoot).href }
 }
 
+export async function predictImageWithApi(
+  file: Blob,
+  filename: string,
+  now: number,
+  signal?: AbortSignal,
+): Promise<AnalysisResult[]> {
+  const settled = await Promise.allSettled([
+    predictFreshnessWithApi(file, filename, now, signal),
+    predictDiseaseWithApi(file, filename, now, signal),
+  ])
+  const results = settled
+    .filter((item): item is PromiseFulfilledResult<AnalysisResult> => item.status === 'fulfilled')
+    .map(item => item.value)
+  if (results.length === 0) {
+    const firstRejected = settled.find((item): item is PromiseRejectedResult => item.status === 'rejected')
+    throw firstRejected?.reason ?? new Error('AI analysis failed.')
+  }
+  return results
+}
+
 export async function predictSnapshotWithApi(
   snapshot: Pick<Snapshot, 'image'>,
   now: number,
   signal?: AbortSignal,
-): Promise<AnalysisResult> {
+): Promise<AnalysisResult[]> {
   const { filename, url } = getSnapshotImageAsset(snapshot)
   const imageRes = await fetch(url, { signal })
   if (!imageRes.ok) {
     throw new Error(`Failed to load snapshot image (${imageRes.status})`)
   }
   const blob = await imageRes.blob()
-  return predictDiseaseWithApi(blob, filename, now, signal)
+  return predictImageWithApi(blob, filename, now, signal)
 }
 
 export function detectNewCapture(prevTopId: string | undefined, next: FarmState): Snapshot | null {

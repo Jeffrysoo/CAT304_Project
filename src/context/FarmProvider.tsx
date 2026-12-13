@@ -44,7 +44,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
     setAnalyzingCaptureCount(count => count + 1)
     try {
-      const result = await predictSnapshotWithApi(snapshot, Date.now(), signal)
+      const results = await predictSnapshotWithApi(snapshot, Date.now(), signal)
       if (signal?.aborted) return
       if (!apiHealthRef.current.modelName) {
         void checkDiseaseApiHealth(signal).then(health => {
@@ -53,9 +53,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       }
       setApiHealth({ ...apiHealthRef.current, ok: true })
       const at = Date.now()
-      applyState(applyAnalysisResults(current.current, [result], at, 'AI model'))
+      applyState(applyAnalysisResults(current.current, results, at, 'AI model'))
       setNow(at)
-      if (trigger === 'manual') notify('AI disease analysis complete.')
+      if (trigger === 'manual') notify('AI plant health analysis complete.')
     } catch {
       if (signal?.aborted) return
       setApiHealth({ ok: false })

@@ -5,7 +5,7 @@ import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { cameraOnline, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
 import { applyLiveHardware } from '../src/services/hardwareApi'
-import { detectNewCapture, getSnapshotImageAsset, predictSnapshotWithApi } from '../src/services/diseaseApi'
+import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
@@ -188,7 +188,7 @@ test('new manual and automated camera captures are detected while seeded snapsho
   assert.equal(getSnapshotImageAsset({ image: 1 }).filename, 'botanical-hero.webp')
 })
 
-test('predictSnapshotWithApi sends captured snapshot image to disease model and stores result', async () => {
+test('predictSnapshotWithApi sends captured snapshot image to freshness and disease models and stores results', async () => {
   const originalFetch = globalThis.fetch
   const calls: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -196,6 +196,12 @@ test('predictSnapshotWithApi sends captured snapshot image to disease model and 
     calls.push(url)
     if (url.endsWith('.webp')) {
       return new Response(new Blob(['webp-bytes'], { type: 'image/webp' }), { status: 200 })
+    }
+    if (url.endsWith('/freshness/predict')) {
+      return new Response(JSON.stringify({ label: 'Not so fresh', confidence: 0.87 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     }
     return new Response(JSON.stringify({
       status: 'ok',
@@ -206,19 +212,87 @@ test('predictSnapshotWithApi sends captured snapshot image to disease model and 
 
   try {
     const farm = demoCamera.capture(createFarm(start), start + 1000, 'Automation').state
-    const result = await predictSnapshotWithApi(farm.snapshots[0], start + 1500)
-    assert.equal(calls.length, 2)
+    const results = await predictSnapshotWithApi(farm.snapshots[0], start + 1500)
+    assert.equal(calls.length, 3)
     assert.ok(calls[0].endsWith('/media/botanical-hero.webp'))
-    assert.ok(calls[1].endsWith('/predict'))
-    assert.equal(result.label, 'Tomato · Early blight')
-    assert.equal(result.score, 91)
-    assert.equal(result.attention, true)
-    assert.equal(result.source, 'AI model · botanical-hero.webp')
+    assert.ok(calls.some(url => url.endsWith('/freshness/predict')))
+    assert.ok(calls.some(url => url.endsWith('/predict')))
 
-    const updated = applyAnalysisResults(farm, [result], start + 1500, 'AI model')
+    const freshnessResult = results.find(item => item.kind === 'freshness')
+    const diseaseResult = results.find(item => item.kind === 'disease')
+    assert.ok(freshnessResult)
+    assert.equal(freshnessResult.label, 'Not so fresh')
+    assert.equal(freshnessResult.score, 87)
+    assert.equal(freshnessResult.attention, true)
+    assert.equal(freshnessResult.source, 'AI model · botanical-hero.webp')
+
+    assert.ok(diseaseResult)
+    assert.equal(diseaseResult.label, 'Tomato · Early blight')
+    assert.equal(diseaseResult.score, 91)
+    assert.equal(diseaseResult.attention, true)
+    assert.equal(diseaseResult.source, 'AI model · botanical-hero.webp')
+
+    const updated = applyAnalysisResults(farm, results, start + 1500, 'AI model')
+    assert.equal(updated.analyses.find(item => item.kind === 'freshness')?.label, 'Not so fresh')
     assert.equal(updated.analyses.find(item => item.kind === 'disease')?.label, 'Tomato · Early blight')
+    assert.ok(updated.records.some(row => row.type === 'freshness' && row.source === 'AI model'))
     assert.ok(updated.records.some(row => row.type === 'disease' && row.source === 'AI model'))
+    assert.ok(updated.alerts.some(alert => alert.category === 'Freshness'))
     assert.ok(updated.alerts.some(alert => alert.category === 'Disease'))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('predictImageWithApi runs freshness and disease models for uploaded images and handles partial failure', async () => {
+  const originalFetch = globalThis.fetch
+  const blob = new Blob(['img-bytes'], { type: 'image/jpeg' })
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/freshness/predict')) {
+        return new Response(JSON.stringify({ label: 'Fresh', confidence: 0.94 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({
+        status: 'ok',
+        prediction: { raw: 'Tomato___healthy', crop: 'Tomato', condition: 'healthy', healthy: true, confidence: 0.96 },
+        inference_ms: 35,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }) as typeof fetch
+
+    const both = await predictImageWithApi(blob, 'leaf.jpg', start)
+    assert.equal(both.length, 2)
+    assert.equal(both.find(item => item.kind === 'freshness')?.label, 'Fresh')
+    assert.equal(both.find(item => item.kind === 'disease')?.label, 'Tomato · Healthy')
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/freshness/predict')) {
+        return new Response(JSON.stringify({ detail: 'Unavailable' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({
+        status: 'ok',
+        prediction: { raw: 'Tomato___healthy', crop: 'Tomato', condition: 'healthy', healthy: true, confidence: 0.96 },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }) as typeof fetch
+
+    const partial = await predictImageWithApi(blob, 'leaf.jpg', start + 1000)
+    assert.equal(partial.length, 1)
+    assert.equal(partial[0].kind, 'disease')
+
+    globalThis.fetch = (async () => new Response(JSON.stringify({ detail: 'Offline' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch
+
+    await assert.rejects(() => predictImageWithApi(blob, 'leaf.jpg', start + 2000))
   } finally {
     globalThis.fetch = originalFetch
   }

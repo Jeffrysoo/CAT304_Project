@@ -6,7 +6,7 @@ import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, P
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
-import { checkDiseaseApiHealth, predictDiseaseWithApi, predictFreshnessWithApi } from '../services/diseaseApi'
+import { checkDiseaseApiHealth, predictFreshnessWithApi, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText } from '../utils/format'
@@ -66,7 +66,6 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
   const [error, setError] = useState('')
   const [validating, setValidating] = useState(false)
   const [drag, setDrag] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
   const uploadRevision = useRef(0)
   const urls = useRef(new Set<string>())
   const input = useRef<HTMLInputElement>(null)
@@ -79,7 +78,6 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
   useEffect(() => {
     const ownedUrls = urls.current
     return () => {
-      window.clearTimeout(timer.current)
       uploadRevision.current += 1
       for (const url of ownedUrls) URL.revokeObjectURL(url)
       ownedUrls.clear()
@@ -167,9 +165,9 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     setBusy(true)
     setError('')
     try {
-      const result = await predictDiseaseWithApi(upload.file, upload.input.source, Date.now())
+      const results = await predictImageWithApi(upload.file, upload.input.source, Date.now())
       setApiHealth({ ...apiHealth, ok: true })
-      change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI disease analysis complete.')
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
     } catch {
       setApiHealth({ ok: false })
       change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
@@ -178,19 +176,28 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     }
   }
 
-  const startSnapshot = (source: AnalysisInput) => {
+  const startSnapshot = async () => {
+    const latest = state.snapshots[0]
+    if (!latest || busy) return
     setBusy(true)
-    timer.current = window.setTimeout(() => {
-      change((farm, at) => analyze(farm, source, at, undefined, provider.analysis), 'Snapshot analysis complete.')
+    setError('')
+    try {
+      const results = await predictSnapshotWithApi(latest, Date.now())
+      setApiHealth({ ...apiHealth, ok: true })
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI snapshot analysis complete.')
+    } catch {
+      setApiHealth({ ok: false })
+      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+    } finally {
       setBusy(false)
-    }, 650)
+    }
   }
   const startFreshness = async () => {
     if (!upload || busy) return
     setBusy(true)
     setError('')
     try {
-      const result = await predictFreshnessWithApi(upload.file, Date.now())
+      const result = await predictFreshnessWithApi(upload.file, upload.input.source, Date.now())
       change((farm, at) => applyAnalysisResults(farm, [result], at, 'AI model'), 'AI freshness analysis complete.')
     } catch (failure) {
       setError(failure instanceof TypeError ? 'Could not reach the AI backend.' : failure instanceof Error ? failure.message : 'Freshness analysis failed.')
@@ -210,7 +217,7 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     <div className="button-row panel-footer">
       <Button icon={ScanLine} variant="primary" disabled={busy || validating || !upload} onClick={() => { void startUploaded() }}>Analyze Image</Button>
       <Button disabled={busy || validating || !upload} onClick={() => { void startFreshness() }}>Check Freshness</Button>
-      {state.settings.demo && <Button disabled={busy || !state.snapshots.length} onClick={() => startSnapshot(demoImageInput)}>Analyze latest snapshot</Button>}
+      {state.settings.demo && <Button disabled={busy || !state.snapshots.length} onClick={() => { void startSnapshot() }}>Analyze latest snapshot</Button>}
     </div>
     {validating && <LoadingSkeleton label="Checking image…" />}
     {busy && <LoadingSkeleton label="Running analysis…" />}
@@ -262,12 +269,12 @@ export function PlantHealth() {
         </div>
       </div>
     </Panel>
-    <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check for leaf disease" className="section-block">
+    <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check leaf freshness and disease" className="section-block">
       <ImageUpload busy={busy} setBusy={setBusy} />
     </Panel>
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
-        <Result result={freshness[0]} />
+        <Result result={freshness[0]} analyzing={busy || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
         <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory results={freshness.slice(1)} />
       </Panel>
