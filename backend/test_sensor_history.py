@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from sensor_history import build_latest_rows, build_sample, insert_samples, logger, publish_latest_sensors, sensor_history_worker
+from sensor_history import build_latest_rows, build_sample, insert_samples, logger, publish_latest_sensors, sampling_slots, sensor_history_worker
 
 
 class SensorHistoryTest(unittest.IsolatedAsyncioTestCase):
@@ -111,3 +111,22 @@ class SensorHistoryTest(unittest.IsolatedAsyncioTestCase):
         ):
             async with sensor_history_worker(lambda: {}, 30):
                 save.assert_not_called()
+
+    async def test_sampling_slots_follows_dynamic_reading_interval(self):
+        current_interval = [60]
+        clock = [100.0]
+
+        async def fake_sleep(delay):
+            clock[0] += delay
+
+        with (
+            patch("sensor_history.time.time", side_effect=lambda: clock[0]),
+            patch("sensor_history.asyncio.sleep", side_effect=fake_sleep),
+        ):
+            slots = sampling_slots(lambda: current_interval[0])
+            first_slot, _ = await slots.__anext__()
+            self.assertEqual(first_slot, 120)
+            current_interval[0] = 5
+            second_slot, _ = await slots.__anext__()
+            self.assertEqual(second_slot, 125)
+            await slots.aclose()

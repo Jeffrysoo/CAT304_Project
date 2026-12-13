@@ -96,12 +96,18 @@ def build_latest_rows(readings):
     }
 
 
-async def sampling_slots(interval):
+async def sampling_slots(interval_or_getter):
+    get_interval = interval_or_getter if callable(interval_or_getter) else (lambda: interval_or_getter)
     # Fixed UTC slots give history retries and concurrent writers the same key.
+    interval = max(1, int(get_interval()))
     next_slot = (int(time.time()) // interval + 1) * interval
     while True:
-        await asyncio.sleep(max(0, next_slot - time.time()))
+        interval = max(1, int(get_interval()))
         now = time.time()
+        next_slot = min(next_slot, (int(now) // interval + 1) * interval)
+        await asyncio.sleep(min(1.0, max(0, next_slot - now)))
+        now = time.time()
+        interval = max(1, int(get_interval()))
         slot = int(now) // interval * interval
         if slot >= next_slot:
             next_slot = slot + interval
@@ -150,16 +156,16 @@ async def save_sensor_history(read_sensors, url, key, interval, max_age_ms):
 
 
 @asynccontextmanager
-async def sensor_history_worker(read_sensors, heartbeat_timeout_sec):
+async def sensor_history_worker(read_sensors, heartbeat_timeout_sec, get_interval=None):
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
     tasks = []
     if url or key:
         try:
-            interval = int(os.getenv("SENSOR_HISTORY_INTERVAL_SEC", "60"))
+            default_interval = int(os.getenv("SENSOR_HISTORY_INTERVAL_SEC", "60"))
             endpoint = urlsplit(url)
             if (
-                interval <= 0 or endpoint.scheme != "https" or not endpoint.hostname
+                default_interval <= 0 or endpoint.scheme != "https" or not endpoint.hostname
                 or endpoint.username or endpoint.password or endpoint.path or endpoint.query
                 or endpoint.fragment or not key.startswith("sb_secret_")
             ):
@@ -167,10 +173,11 @@ async def sensor_history_worker(read_sensors, heartbeat_timeout_sec):
         except ValueError:
             logger.warning("Supabase sensor publishing disabled. Check backend Supabase settings and interval.")
         else:
+            interval_source = (lambda: get_interval(default_interval)) if get_interval else default_interval
             tasks = [asyncio.create_task(
-                save_sensor_history(read_sensors, url, key, interval, heartbeat_timeout_sec * 1000)
+                save_sensor_history(read_sensors, url, key, interval_source, heartbeat_timeout_sec * 1000)
             ), asyncio.create_task(publish_latest_sensors(read_sensors, url, key))]
-            logger.info("Supabase sensor history enabled (every %s seconds).", interval)
+            logger.info("Supabase sensor history enabled (default every %s seconds, synced with reading_interval).", default_interval)
             logger.info("Supabase latest sensor readings enabled (every %s seconds).", LATEST_INTERVAL_SEC)
 
     try:

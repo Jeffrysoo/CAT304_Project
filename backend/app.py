@@ -87,6 +87,14 @@ def read_hardware_sensors():
         return hardware["sensors"].copy()
 
 
+def read_sensor_interval(default_interval: int) -> int:
+    cfg = hardware.get("config")
+    val = cfg.get("reading_interval") if isinstance(cfg, dict) else None
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and 5 <= int(val) <= 3600:
+        return int(val)
+    return default_interval
+
+
 def normalize_sensor_value(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
@@ -210,7 +218,9 @@ async def lifespan(app: FastAPI):
             logger.exception("Could not load the freshness model at %s", FRESHNESS_MODEL_PATH)
 
     try:
-        async with sensor_history_worker(read_hardware_sensors, HEARTBEAT_TIMEOUT_SEC):
+        async with sensor_history_worker(
+            read_hardware_sensors, HEARTBEAT_TIMEOUT_SEC, get_interval=read_sensor_interval
+        ):
             yield
     finally:
         state.clear()
