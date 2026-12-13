@@ -24,10 +24,10 @@ export function AppLayout() {
   const current = pages.find(page => page.to === pathname) ?? pages[0]
   const unread = state.alerts.filter(alert => !alert.read).length
   const online = deviceConnection(state, 'controller') === 'online'
-  const cloudReadings = Object.values(cloudSensors.latest)
-  const cloudFresh = !state.settings.demo && !online && cloudReadings.some(reading => cloudReadingIsFresh(reading, now))
-  const ConnectionIcon = online || cloudFresh ? Wifi : WifiOff
-  const connectionLabel = cloudFresh ? 'Remote readings live' : online ? 'System online' : 'System offline'
+  const cloudFresh = !state.settings.demo && Object.values(cloudSensors.latest).some(reading => cloudReadingIsFresh(reading, now))
+  const systemOnline = online || cloudFresh
+  const ConnectionIcon = systemOnline ? Wifi : WifiOff
+  const connectionLabel = systemOnline ? 'System online' : 'System offline'
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0 })
     document.title = `${current.title} · HarvestGuard`
@@ -48,7 +48,7 @@ export function AppLayout() {
         {pages.map(({ to, title, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'}><Icon size={19} strokeWidth={1.75} /><span>{title}</span>{to === '/alerts' && unread > 0 && <span className="nav-count">{unread}</span>}</NavLink>)}
       </nav>
       <div className="sidebar-bottom">
-        <Link to={cloudFresh ? '/environment' : '/devices'} className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{connectionLabel}</strong><small>{cloudFresh ? 'Sensor readings' : 'Connected devices'}</small></span><span className={`connection-dot ${online || cloudFresh ? '' : 'is-offline'}`} /></Link>
+        <Link to="/devices" className="connection-card"><span className="connection-icon"><ConnectionIcon size={16} /></span><span><strong>{connectionLabel}</strong><small>Connected devices</small></span><span className={`connection-dot ${systemOnline ? '' : 'is-offline'}`} /></Link>
         <Link to="/settings" className="side-profile"><span className="avatar">FM</span><span><strong>Farm Manager</strong><small>Farm workspace</small></span><ChevronsUpDown size={16} aria-hidden="true" /></Link>
       </div>
     </aside>
