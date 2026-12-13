@@ -11,9 +11,10 @@ import { ManualConfirmation } from '../components/ManualConfirmation'
 import { useFarm } from '../hooks/useFarm'
 import { SENSORS, type TimeRange } from '../data/farm'
 import { sensorIds, type SensorId } from '../types/farm'
-import { analyze } from '../services/analysis'
+import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
 import { deviceConnection } from '../services/devices'
+import { predictSnapshotWithApi } from '../services/diseaseApi'
 import { demoImageInput } from '../services/farm'
 import { irrigationDecision } from '../services/irrigation'
 import { actuatorState } from '../services/safety'
@@ -21,9 +22,10 @@ import { sensorStatus } from '../services/sensors'
 import { dateText, numberText, since } from '../utils/format'
 
 export function Overview() {
-  const { state, now, provider, run, change } = useFarm()
+  const { state, now, provider, run, change, apiHealth, setApiHealth, analyzingCapture } = useFarm()
   const { pending, setPending, execute, decision } = useActuator()
   const [showDemo, setShowDemo] = useState(false)
+  const [analyzingPlant, setAnalyzingPlant] = useState(false)
   const [range, setRange] = useState<TimeRange>('day')
   const [sensor, setSensor] = useState<SensorId>('moisture')
   const series = useSensorPoints(state.samples, sensor, range, now, state.settings.units)
@@ -40,6 +42,20 @@ export function Overview() {
   const sessions = state.records.filter(row => row.type === 'watering' && row.value === 'Started').length
   const skips = state.records.filter(row => row.type === 'rain-skip').length
   const warnings = state.alerts.filter(alert => alert.category === 'Disease' || alert.category === 'Freshness').length
+  const analyzeLatestPlant = async () => {
+    if (!snapshot || analyzingPlant || analyzingCapture) return
+    setAnalyzingPlant(true)
+    try {
+      const results = await predictSnapshotWithApi(snapshot, Date.now())
+      setApiHealth({ ...apiHealth, ok: true })
+      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model'), 'AI plant health analysis complete.')
+    } catch {
+      setApiHealth({ ok: false })
+      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+    } finally {
+      setAnalyzingPlant(false)
+    }
+  }
   return <>
     <PageHeading title="Farm Overview" description="Here’s what’s happening on your farm today." action={state.settings.demo ? <Button icon={FlaskConical} onClick={() => setShowDemo(!showDemo)} aria-expanded={showDemo}>Demo Controls</Button> : undefined} />
     {state.settings.demo && showDemo && <DemoPanel onClose={() => setShowDemo(false)} />}
@@ -70,8 +86,8 @@ export function Overview() {
     <Panel title="Quick Actions" className="section-block">
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
-        <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture Image</Button>
-        {state.settings.demo && <Button icon={ScanLine} onClick={() => change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'Plant analysis complete.')} disabled={!snapshot}>Analyze Plant</Button>}
+        <Button icon={Camera} onClick={() => run((farm, at) => provider.camera.capture(farm, at))} disabled={!state.settings.demo || !cameraOnline(state)}>Capture &amp; Analyze</Button>
+        {state.settings.demo && <Button icon={ScanLine} onClick={() => { void analyzeLatestPlant() }} disabled={!snapshot || analyzingPlant || analyzingCapture}>{analyzingPlant ? 'Analyzing…' : 'Analyze Latest Image'}</Button>}
         <ActionLink to="/history" icon={Clock3}>View History</ActionLink>
       </div>
     </Panel>
