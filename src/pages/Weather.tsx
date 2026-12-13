@@ -16,7 +16,7 @@ export function Weather() {
   const units = state.settings.units
   const timeZone = forecast?.timeZone ?? state.settings.locationCoordinates?.timeZone
   const isLive = state.weather.mode === 'normal' && state.weather.live?.location === state.settings.location && !outdated
-  const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated Forecast' : state.weather.mode === 'rain' ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
+  const badgeText = !forecast ? 'Unavailable' : outdated ? 'Outdated Forecast' : (state.weather.mode === 'rain' || state.weather.mode === 'sunny') ? 'Forecast active' : isLive ? 'Open-Meteo live' : 'Offline fallback'
   return <>
     <PageHeading title="Weather" description="Plan irrigation around local weather conditions and rain forecasts." action={
       <WeatherLocationPicker location={state.settings.location} onSelect={(location, locationCoordinates) => {
@@ -25,7 +25,7 @@ export function Weather() {
     } />
     {state.settings.demo && (
       <Panel title="Forecast Simulator" subtitle="Test weather-dependent watering behaviour." className="demo-panel" action={<span className="soft-icon"><FlaskConical size={18} /></span>}>
-        <div className="button-row">{([{ mode: 'normal', label: 'Normal Forecast' }, { mode: 'rain', label: 'Rain Expected' }, { mode: 'unavailable', label: 'Forecast Unavailable' }, { mode: 'stale', label: 'Outdated Forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
+        <div className="button-row">{([{ mode: 'normal', label: 'Normal Forecast' }, { mode: 'sunny', label: 'Sunny' }, { mode: 'rain', label: 'Rain Expected' }, { mode: 'unavailable', label: 'Forecast Unavailable' }, { mode: 'stale', label: 'Outdated Forecast' }] as const).map(item => <Button key={item.mode} aria-pressed={state.weather.mode === item.mode} onClick={() => change((farm, at) => setWeather(farm, item.mode, at), item.label + ' applied.')}>{item.label}</Button>)}</div>
       </Panel>
     )}
     <section className="weather-hero">

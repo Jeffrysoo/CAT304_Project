@@ -471,6 +471,13 @@ test('categorized demo scenarios apply expected conditions and normal restores a
   farm = runScenario(farm, 'weather-outage', start + 5000)
   assert.equal(farm.weather.mode, 'unavailable')
 
+  farm = runScenario(farm, 'sunny', start + 5500)
+  assert.equal(farm.weather.mode, 'sunny')
+  const sunnyForecast = demoWeather.forecast(farm)
+  assert.equal(sunnyForecast?.condition, 'Sunny')
+  assert.equal(sunnyForecast?.rainfall, 0)
+  assert.equal(sunnyForecast?.rainChance, 5)
+
   farm = runScenario(farm, 'pump-off', start + 6000)
   assert.equal(deviceConnection(farm, 'pump'), 'offline')
 

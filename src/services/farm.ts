@@ -155,7 +155,7 @@ export function tickFarm(state: FarmState, now: number) {
   if (!state.settings.demo) return state
   let updated = refreshSensors(state, now)
   if (updated !== state) updated = appendSample(updated, demoSensors.snapshot(updated, now))
-  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'rain') && (!updated.weather.live || updated.weather.live.location !== updated.settings.location) && now - updated.weather.updatedAt >= 20 * MINUTE) {
+  if ((updated.weather.mode === 'normal' || updated.weather.mode === 'sunny' || updated.weather.mode === 'rain') && (!updated.weather.live || updated.weather.live.location !== updated.settings.location) && now - updated.weather.updatedAt >= 20 * MINUTE) {
     updated = { ...updated, weather: { ...updated.weather, updatedAt: now } }
   }
   updated = periodicCamera(updated, now)
@@ -243,6 +243,7 @@ export function runScenario(state: FarmState, scenario: Scenario, now: number) {
   if (scenario === 'low') return simulateSensor(updated, 'reservoir', 'value', now, 12)
   if (scenario === 'disease') return analyze(updated, { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now, 'possible')
   if (scenario === 'wilting') return analyze(simulateSensor(updated, 'moisture', 'value', now, 12), { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now)
+  if (scenario === 'sunny') return setWeather(updated, 'sunny', now)
   if (scenario === 'rain') return setWeather(updated, 'rain', now)
   if (scenario === 'weather-outage') return setWeather(updated, 'unavailable', now)
   if (scenario === 'weather-stale') return setWeather(updated, 'stale', now)
