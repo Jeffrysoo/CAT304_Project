@@ -1,8 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { SENSORS } from '../data/farm'
-import { sensorIds, type Alert, type AnalysisResult, type HistoryRecord, type LiveHardwareSnapshot, type SensorSample, type Settings, type Snapshot } from '../types/farm'
+import type { Alert, AnalysisResult, HistoryRecord, LiveHardwareSnapshot, Settings, Snapshot } from '../types/farm'
 
-const FARM_ID = 'default'
+export const FARM_ID = 'default'
 const SNAPSHOT_BUCKET = 'plant-snapshots'
 
 let client: SupabaseClient | null = null
@@ -46,7 +45,6 @@ export interface SupabaseHydration {
   snapshots: Snapshot[]
   alerts: Alert[]
   records: HistoryRecord[]
-  samples: SensorSample[]
 }
 
 function mapAnalysisRow(row: Record<string, unknown>): AnalysisResult {
@@ -104,16 +102,6 @@ function mapRecordRow(row: Record<string, unknown>): HistoryRecord {
   }
 }
 
-function mapSampleRow(row: Record<string, unknown>): SensorSample {
-  const values: SensorSample['values'] = {}
-  for (const id of sensorIds) {
-    const val = row[id]
-    const { floor, limit } = SENSORS[id]
-    if (typeof val === 'number' && Number.isFinite(val) && val >= floor && val <= limit) values[id] = val
-  }
-  return { at: Date.parse(String(row.recorded_at)), values, live: true }
-}
-
 function mapCommandRow(row: Record<string, unknown>): RemoteCommand {
   return {
     id: String(row.id),
@@ -133,14 +121,13 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
   if (!supabase) return null
 
   try {
-    const [settingsRes, deviceStatusRes, analysesRes, snapshotsRes, alertsRes, recordsRes, samplesRes] = await Promise.all([
+    const [settingsRes, deviceStatusRes, analysesRes, snapshotsRes, alertsRes, recordsRes] = await Promise.all([
       supabase.from('settings').select('settings').eq('farm_id', FARM_ID).maybeSingle(),
       supabase.from('device_status').select('snapshot').eq('farm_id', FARM_ID).maybeSingle(),
       supabase.from('plant_analyses').select('*').eq('farm_id', FARM_ID).order('analyzed_at', { ascending: false }).limit(150),
       supabase.from('images').select('*').eq('farm_id', FARM_ID).order('captured_at', { ascending: false }).limit(24),
       supabase.from('alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(100),
       supabase.from('activity_records').select('*').eq('farm_id', FARM_ID).order('recorded_at', { ascending: false }).limit(200),
-      supabase.from('sensor_readings').select('*').eq('farm_id', FARM_ID).order('recorded_at', { ascending: false }).limit(500),
     ])
 
     const settings = settingsRes.data?.settings ? (settingsRes.data.settings as Settings) : null
@@ -149,9 +136,8 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
     const snapshots = (snapshotsRes.data ?? []).map(row => mapSnapshotRow(row as Record<string, unknown>))
     const alerts = (alertsRes.data ?? []).map(row => mapAlertRow(row as Record<string, unknown>))
     const records = (recordsRes.data ?? []).map(row => mapRecordRow(row as Record<string, unknown>))
-    const samples = (samplesRes.data ?? []).map(row => mapSampleRow(row as Record<string, unknown>)).reverse()
 
-    return { settings, liveHardware, analyses, snapshots, alerts, records, samples }
+    return { settings, liveHardware: liveHardware ? { ...liveHardware, sensors: {} } : null, analyses, snapshots, alerts, records }
   } catch (err) {
     console.warn('Supabase hydration failed:', err)
     return null
@@ -166,7 +152,6 @@ export interface SupabaseRealtimeHandlers {
   onSnapshot(item: Snapshot): void
   onAlert(item: Alert): void
   onRecord(item: HistoryRecord): void
-  onSample(item: SensorSample): void
 }
 
 export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers): () => void {
@@ -195,13 +180,9 @@ export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers):
       const row = payload.new as Record<string, unknown> | null
       if (row?.id) handlers.onRecord(mapRecordRow(row))
     })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_readings', filter: `farm_id=eq.${FARM_ID}` }, payload => {
-      const row = payload.new as Record<string, unknown> | null
-      if (row?.recorded_at) handlers.onSample(mapSampleRow(row))
-    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'device_status', filter: `farm_id=eq.${FARM_ID}` }, payload => {
       const snapshot = (payload.new as { snapshot?: LiveHardwareSnapshot } | null)?.snapshot
-      if (snapshot && handlers.onDeviceStatus) handlers.onDeviceStatus(snapshot)
+      if (snapshot && handlers.onDeviceStatus) handlers.onDeviceStatus({ ...snapshot, sensors: {} })
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'actuator_commands', filter: `farm_id=eq.${FARM_ID}` }, payload => {
       const row = payload.new as Record<string, unknown> | null
@@ -339,7 +320,7 @@ export async function saveDeviceStatusToSupabase(snapshot: LiveHardwareSnapshot)
   if (!supabase) return
   try {
     const { error } = await supabase.from('device_status').upsert(
-      { farm_id: FARM_ID, snapshot, updated_at: new Date().toISOString() },
+      { farm_id: FARM_ID, snapshot: { ...snapshot, sensors: {} }, updated_at: new Date().toISOString() },
       { onConflict: 'farm_id' },
     )
     if (error) console.warn('Supabase device_status save error:', error.message)

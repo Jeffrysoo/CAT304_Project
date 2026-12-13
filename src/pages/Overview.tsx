@@ -18,11 +18,11 @@ import { predictSnapshotWithApi } from '../services/diseaseApi'
 import { demoImageInput } from '../services/farm'
 import { irrigationDecision } from '../services/irrigation'
 import { actuatorState } from '../services/safety'
-import { sensorStatus } from '../services/sensors'
+import { displayedSensorReading } from '../services/sensors'
 import { dateText, numberText, since } from '../utils/format'
 
 export function Overview() {
-  const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
+  const { state, cloudSensors, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const { pending, setPending, execute, decision } = useActuator()
   const [showDemo, setShowDemo] = useState(false)
   const [analyzingPlant, setAnalyzingPlant] = useState(false)
@@ -34,7 +34,8 @@ export function Overview() {
   const health = latestHealth.some(result => result?.attention)
   const healthUnknown = latestHealth.some(result => result?.score == null)
   const controllerOnline = deviceConnection(state, 'controller') === 'online'
-  const sensorAttention = sensorIds.some(id => sensorStatus(state, id, now) !== 'normal')
+  const sensorAttention = sensorIds.some(id => displayedSensorReading(state, id, now, cloudSensors.latest).status !== 'normal')
+  const hasCloudReadings = Object.keys(cloudSensors.latest).length > 0
   const watering = actuatorState(state, 'pump')
   const recentRecords = state.records.filter(row => row.type !== 'water' && row.type !== 'freshness').slice(0, 4)
   const water = state.records.filter(row => row.type === 'water' && typeof row.value === 'number').reduce((sum, row) => sum + Number(row.value), 0)
@@ -64,14 +65,14 @@ export function Overview() {
         <div className="hero-crop"><Sprout size={15} />{state.settings.crop}<span />{state.settings.farm}</div>
         <p className="hero-greeting">Welcome back, grower.</p>
         <h2>{health ? 'Your plants need a closer look' : sensorAttention || healthUnknown ? 'Let’s check on your plants' : 'Your plants are thriving!'}</h2>
-        <p className="hero-description">{!controllerOnline ? 'No hardware controller is connected. Connect your farm controller or enable Demo Mode in Settings.' : health ? 'A recent plant health analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update your plant health status.' : 'Your growing conditions are within the configured target ranges.'}</p>
+        <p className="hero-description">{!controllerOnline && hasCloudReadings ? 'Viewing sensor readings from Supabase.' : !controllerOnline ? 'Connect your farm controller or sign in under Settings to view remote readings.' : health ? 'A recent plant health analysis flagged foliage for review.' : sensorAttention ? 'Some sensors are outside their target ranges or need attention.' : healthUnknown ? 'Analyze a clear photo to update your plant health status.' : 'Your growing conditions are within the configured target ranges.'}</p>
         <div className="hero-actions"><ActionLink to="/plant-health" icon={Leaf} primary>View Plant Health</ActionLink><StatusBadge tone={health || sensorAttention ? 'warning' : healthUnknown ? 'unavailable' : 'normal'}>{health ? 'Review plant health' : sensorAttention ? 'Check conditions' : healthUnknown ? 'Health check pending' : 'Healthy growing conditions'}</StatusBadge></div>
         <span className="hero-caption"><Clock3 size={14} />{snapshot ? `Latest capture ${dateText(snapshot.at, { hour: 'numeric', minute: '2-digit' })}` : 'No camera snapshot'}</span>
       </div>
     </section>
     <section className="section-block" aria-labelledby="environment-heading">
       <div className="section-heading"><div><h2 id="environment-heading">Growing Conditions</h2><p>Live sensor readings and configured target ranges</p></div><ActionLink to="/environment">View Environment</ActionLink></div>
-      <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
+      <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} cloud={cloudSensors.latest} />)}</div>
     </section>
     <div className="grid-wide section-block">
       <Panel title="Environmental Trends" subtitle="Explore changes in your growing conditions" className="overview-chart" action={<RangeSelect value={range} onChange={setRange} />}>

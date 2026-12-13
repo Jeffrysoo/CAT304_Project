@@ -10,7 +10,7 @@ import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, s
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
-import { getReading, sensorStatus } from '../src/services/sensors'
+import { displayedSensorReading, getReading, sensorStatus, withSensorHistoryFallback } from '../src/services/sensors'
 import { demoWeather } from '../src/services/weather'
 import { fetchLiveForecast, searchWeatherLocations, wmoToCondition } from '../src/services/weatherApi'
 import type { FarmState } from '../src/types/farm'
@@ -452,6 +452,42 @@ test('applyLiveHardware updates device connections and sensor readings in Live M
     actuators: {},
   }, start + 5000)
   assert.ok(reconnected.alerts.find(a => a.id === controllerAlert.id)?.resolved)
+})
+
+test('remote readings display without a gateway, expire, and stay out of local safety readings', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start)
+  const cloud = { moisture: { value: 0, at: start }, humidity: { value: null, at: start } }
+  assert.deepEqual(displayedSensorReading(live, 'moisture', start + 5000, cloud), {
+    value: 0, at: start, cloud: true, status: 'warning',
+  })
+  assert.equal(displayedSensorReading(live, 'humidity', start + 5000, cloud).status, 'empty')
+  assert.deepEqual(displayedSensorReading(live, 'moisture', start + 31_000, cloud), {
+    value: null, at: start, cloud: true, status: 'stale',
+  })
+  assert.equal(getReading(live, 'moisture', start + 5000), null)
+  assert.equal(displayedSensorReading(farm, 'moisture', start, cloud).cloud, false)
+
+  const connected = applyLiveHardware(live, {
+    timestamp: start,
+    heartbeat_timeout_sec: 30,
+    devices: { controller: { connection: 'online', last_seen: start }, soil: { connection: 'online', last_seen: start } },
+    sensors: { moisture: { value: 44, at: start } },
+    actuators: {},
+  }, start)
+  assert.equal(displayedSensorReading(connected, 'moisture', start, cloud).value, 44)
+})
+
+test('recent history fills gaps in the remote feed without replacing current sensor results', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start)
+  const readings = withSensorHistoryFallback({ temperature: { value: null, at: start + 5000 } }, {
+    at: start, values: { moisture: 48, temperature: 28 }, live: true,
+  })
+  assert.equal(displayedSensorReading(live, 'moisture', start + 60_000, readings).value, 48)
+  assert.equal(displayedSensorReading(live, 'moisture', start + 91_000, readings).status, 'stale')
+  assert.equal(displayedSensorReading(live, 'temperature', start + 5000, readings).status, 'empty')
+  assert.equal(getReading(live, 'moisture', start + 60_000), null)
 })
 
 test('live DHT11 readings reach cards and history and expire independently', () => {

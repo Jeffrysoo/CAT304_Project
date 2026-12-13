@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, BeforeValidator, Field
 
-from sensor_history import sensor_history_worker
+from sensor_history import SENSOR_TO_DEVICE, sensor_history_worker
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
@@ -62,14 +62,6 @@ DEVICE_IDS = (
     "pump",
     "dispenser",
 )
-SENSOR_TO_DEVICE = {
-    "moisture": "soil",
-    "temperature": "climate",
-    "humidity": "climate",
-    "light": "light",
-    "ph": "ph",
-    "reservoir": "reservoir",
-}
 
 FRESHNESS_INPUT_SIZE = (160, 160)
 # Output order of the CAT304 wilting notebook's labels.json export.

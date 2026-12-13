@@ -1,7 +1,26 @@
 import { MINUTE, SENSORS } from '../data/farm'
-import { sensorIds, type FarmState, type SensorId, type SensorSample, type SensorStatus } from '../types/farm'
+import { sensorIds, type FarmState, type LiveHardwareSnapshot, type SensorId, type SensorSample, type SensorStatus } from '../types/farm'
 import { clamp } from '../utils/format'
 import { deviceConnection } from './devices'
+
+export const CLOUD_SENSOR_STALE_MS = 30_000
+export const CLOUD_HISTORY_STALE_MS = 90_000
+type CloudSensorReading = { at: number; value: number | null; history?: boolean }
+export type CloudSensorReadings = Partial<Record<SensorId, CloudSensorReading>>
+
+export function cloudReadingIsFresh(reading: CloudSensorReading, now: number) {
+  return now - reading.at <= (reading.history ? CLOUD_HISTORY_STALE_MS : CLOUD_SENSOR_STALE_MS)
+}
+
+export function withSensorHistoryFallback(latest: LiveHardwareSnapshot['sensors'], sample: SensorSample | undefined): CloudSensorReadings {
+  if (!sample) return latest
+  const readings: CloudSensorReadings = { ...latest }
+  for (const id of sensorIds) {
+    const value = sample.values[id]
+    if (readings[id] === undefined && value !== undefined) readings[id] = { value, at: sample.at, history: true }
+  }
+  return readings
+}
 
 export interface SensorProvider {
   snapshot(state: FarmState, at: number): SensorSample
@@ -15,13 +34,33 @@ export function staleAfter(state: FarmState) {
 
 export function sensorStatus(state: FarmState, id: SensorId, now: number): SensorStatus {
   const reading = state.sensors[id]
-  const threshold = state.settings.thresholds[id]
   if (deviceConnection(state, 'controller') !== 'online' || deviceConnection(state, SENSORS[id].device) !== 'online') return 'unavailable'
   if (reading.quality === 'invalid') return 'invalid'
   if (reading.at === null || reading.quality === 'missing' || reading.value === null) return 'empty'
   if (reading.quality === 'stale' || now - reading.at > staleAfter(state)) return 'stale'
-  if (id === 'reservoir' && reading.value <= state.settings.irrigation.cutoff) return 'critical'
-  return reading.value < threshold.min || reading.value > threshold.max ? 'warning' : 'normal'
+  return sensorValueStatus(state, id, reading.value)
+}
+
+function sensorValueStatus(state: FarmState, id: SensorId, value: number): SensorStatus {
+  const threshold = state.settings.thresholds[id]
+  if (id === 'reservoir' && value <= state.settings.irrigation.cutoff) return 'critical'
+  return value < threshold.min || value > threshold.max ? 'warning' : 'normal'
+}
+
+export function displayedSensorReading(state: FarmState, id: SensorId, now: number, cloud: CloudSensorReadings) {
+  const local = state.liveHardware?.devices.controller?.connection === 'online' && state.liveHardware.sensors[id]
+  const remote = cloud[id]
+  if (state.settings.demo || local || !remote) {
+    return { value: getReading(state, id, now), at: state.sensors[id].at, status: sensorStatus(state, id, now), cloud: false }
+  }
+
+  const { at, value } = remote
+  const reading = { at, value: null, cloud: true }
+  if (!cloudReadingIsFresh(remote, now)) return { ...reading, status: 'stale' as const }
+  if (value === null) return { ...reading, status: 'empty' as const }
+  const { floor, limit } = SENSORS[id]
+  if (value < floor || value > limit) return { ...reading, status: 'invalid' as const }
+  return { ...reading, value, status: sensorValueStatus(state, id, value) }
 }
 
 export const validStatus = (status: SensorStatus) => status === 'normal' || status === 'warning' || status === 'critical'

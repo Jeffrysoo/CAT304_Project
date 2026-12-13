@@ -53,7 +53,7 @@ The ESP32 can keep posting readings every five seconds. FastAPI serves those rea
 
 The existing nullable `temperature` and `humidity` columns store DHT11 readings. Missing, invalid, or expired climate readings are stored as `NULL` when the snapshot contains another fresh sensor value. The DHT11 requires no additional schema migration once the sensor history index is installed.
 
-1. In the Supabase SQL Editor, run [the sensor history index migration](migrations/001_sensor_reading_slots.sql). The unique index on `(farm_id, recorded_at)` lets FastAPI retry the same snapshot safely. If the index reports existing duplicates, review those rows in Supabase before retrying the migration.
+1. In the Supabase SQL Editor, run [the sensor history index migration](migrations/001_sensor_reading_slots.sql). It adds a nullable `history_slot` column and a unique index on `(farm_id, history_slot)`. Existing rows keep their original timestamps and a null slot. New FastAPI snapshots include a stable slot so retries do not duplicate them. If you previously ran the migration that indexed `recorded_at`, rerun this revised script before restarting FastAPI with the updated code.
 2. Copy `backend/.env.example` to `backend/.env.local`. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from your Supabase project. Keep the secret in this Git-ignored backend file or in the server's environment. The repository-root `.env.local` uses the separate publishable key for frontend reads.
 3. Set `SENSOR_HISTORY_INTERVAL_SEC` to a positive whole number of seconds to change the save interval. From the project root, run a single FastAPI process for the ESP32 and dashboard to share:
 
@@ -70,4 +70,14 @@ If Supabase is unavailable, FastAPI continues serving live telemetry and retries
 1. Start FastAPI with the backend settings and verify the log says `Supabase sensor history enabled`. Leave the ESP32 posting to `/telemetry`.
 2. Close every HarvestGuard tab. Keep FastAPI and the ESP32 running for a little over two save intervals.
 3. In Supabase Table Editor, open `sensor_readings`, filter `farm_id` to `default`, and sort `recorded_at` newest first. Confirm that timestamps advanced while the dashboard was closed, with one row per save interval while the sensor was reporting. Check that the new rows contain `moisture`, `temperature`, and `humidity` for successful DHT11 reads.
-4. Reopen HarvestGuard and check History. If a read is missing, verify that the browser's Supabase role has `SELECT` access under the project's Row Level Security policies.
+4. Reopen HarvestGuard and check History.
+
+## Remote Live Mode
+
+FastAPI publishes changed readings to `sensor_latest` every five seconds and keeps the existing `sensor_readings` history schedule. The latest table has one row per farm and sensor device. The climate row holds both DHT11 fields with their own measurement timestamps. HarvestGuard loads the current rows, subscribes to changes, and reloads them after a Realtime reconnect. Cards show the last measurement time and mark those cloud readings outdated after 30 seconds. For sensors without a latest row, the dashboard can display the newest permitted history sample for up to 90 seconds. Both background writers run while the browser is closed and retry independently after Supabase failures.
+
+1. Apply [001_sensor_reading_slots.sql](migrations/001_sensor_reading_slots.sql), then [002_remote_sensor_readings.sql](migrations/002_remote_sensor_readings.sql), then [003_public_sensor_reads.sql](migrations/003_public_sensor_reads.sql) in Supabase SQL Editor. Together they create `sensor_latest`, enable Realtime on both sensor tables, and let any dashboard read sensor data with the publishable key, without signing in. Only the backend secret key can write sensor data. Legacy `device_status` continues to carry connection status, with raw sensor fields removed.
+2. No accounts are needed. Anyone with the project URL and publishable key can read the sensor readings, so do not use this setup for data that must stay private.
+3. On the PC receiving ESP32 messages, set the backend Supabase secret and restart FastAPI with `--env-file backend/.env.local` as shown above. Keep the backend and ESP32 running.
+4. Each teammate needs the project URL and publishable key in their frontend `.env.local`. They can run `npm.cmd run dev` on their own network, switch to **Live Mode**, and open **Environment**.
+5. Test with two browsers on separate networks. Change the probe reading and check that both cards update within roughly one publish cycle after FastAPI receives it. Disconnect the ESP32 and check that the values from `sensor_latest` expire after 30 seconds and the last-reading timestamp remains visible. Reconnect it, close both dashboards, then confirm that `sensor_latest.recorded_at` and `sensor_readings.recorded_at` advance in Supabase.

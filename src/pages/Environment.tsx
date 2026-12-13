@@ -9,7 +9,7 @@ import { SENSORS, type TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
 import { deviceConnection } from '../services/devices'
 import { simulateSensor } from '../services/farm'
-import { getReading, sensorStatus } from '../services/sensors'
+import { displayedSensorReading } from '../services/sensors'
 import { sensorIds, type SensorId } from '../types/farm'
 import { dateText, numberText, sensorUnit, sensorValue, titleCase } from '../utils/format'
 
@@ -32,7 +32,7 @@ function SensorSimulator({ id }: { id: SensorId }) {
 }
 
 export function Environment() {
-  const { state, now } = useFarm()
+  const { state, cloudSensors, now } = useFarm()
   const { hash } = useLocation()
   const anchored = hash.slice(1) as SensorId
   const [sensor, setSensor] = useState<SensorId>(sensorIds.includes(anchored) ? anchored : 'moisture')
@@ -47,8 +47,7 @@ export function Environment() {
   const points = useSensorPoints(state.samples, sensor, range, now, units)
   const valid = points.flatMap(point => point.value === null ? [] : [point.value])
   const unit = sensorUnit(sensor, units)
-  const latest = getReading(state, sensor, now)
-  const status = sensorStatus(state, sensor, now)
+  const { value: latest, status, at, cloud } = displayedSensorReading(state, sensor, now, cloudSensors.latest)
   const format = (value: number | null) => value === null ? '—' : `${numberText(value, 2)} ${unit}`
   const metrics = [
     ['Current', format(latest === null ? null : sensorValue(sensor, latest, units))],
@@ -60,13 +59,13 @@ export function Environment() {
   const connection = deviceConnection(state, definition.device)
   return <>
     <PageHeading title="Environment" description="Monitor growing conditions and adjust your target sensor ranges." />
-    <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} />)}</div>
+    <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} cloud={cloudSensors.latest} />)}</div>
     <div id="sensor-detail" className="section-block scroll-target">
       <Panel title={definition.label.split(' ').map(word => word === 'pH' ? 'pH' : titleCase(word)).join(' ') + ' Trends'} subtitle="Choose a sensor and time range to explore individual readings." action={<RangeSelect value={range} onChange={setRange} />}>
         <div className="filter-tabs" role="group" aria-label="Sensor chart">{sensorIds.map(id => <Button key={id} variant={sensor === id ? 'primary' : 'secondary'} aria-pressed={sensor === id} onClick={() => setSensor(id)}>{SENSORS[id].label}</Button>)}</div>
         <dl className="stat-grid">{metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <SensorChart id={sensor} data={points} range={range} units={units} />
-        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>Connection {titleCase(connection)}</span><span>Last reading {dateText(state.sensors[sensor].at)}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
+        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>{cloud ? 'Source Supabase' : `Connection ${titleCase(connection)}`}</span><span>Last reading {dateText(at, { dateStyle: 'medium', timeStyle: 'medium' })}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
       </Panel>
       <div className={state.settings.demo ? 'grid-two section-block' : 'section-block'}>
         {state.settings.demo && <Panel title="Sensor Simulator" subtitle={definition.label} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>}

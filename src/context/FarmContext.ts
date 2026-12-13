@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { useCloudSensors } from '../hooks/useCloudSensors'
 import type { DiseaseApiHealth } from '../services/diseaseApi'
 import type { FarmState, Outcome } from '../types/farm'
 import type { FarmProvider } from '../services/provider'
@@ -6,6 +7,7 @@ import type { FarmProvider } from '../services/provider'
 export interface Feedback { text: string; ok: boolean }
 export const FarmContext = createContext<{
   state: FarmState
+  cloudSensors: ReturnType<typeof useCloudSensors>
   now: number
   provider: FarmProvider
   feedback: Feedback | null

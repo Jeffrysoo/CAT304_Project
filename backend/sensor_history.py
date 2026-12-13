@@ -1,4 +1,4 @@
-"""Persist periodic ESP32 sensor snapshots without blocking telemetry requests."""
+"""Publish live ESP32 readings and persist history without blocking telemetry."""
 
 import asyncio
 from collections import deque
@@ -13,8 +13,17 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error").getChild(__name__)
 MAX_PENDING_SAMPLES = 1440
+LATEST_INTERVAL_SEC = 5
+SENSOR_TO_DEVICE = {
+    "moisture": "soil",
+    "temperature": "climate",
+    "humidity": "climate",
+    "light": "light",
+    "ph": "ph",
+    "reservoir": "reservoir",
+}
 READING_RANGES = {
     "moisture": (0, 100),
     "temperature": (-20, 80),
@@ -50,13 +59,13 @@ def build_sample(readings, recorded_at, now_ms, max_age_ms, last_reading_at):
     }, newest_at
 
 
-def insert_samples(url, key, samples):
+def write_rows(url, key, table, conflict_key, resolution, rows):
     request = Request(
-        f"{url}/rest/v1/sensor_readings?on_conflict=farm_id,recorded_at",
-        data=json.dumps(samples, allow_nan=False).encode(),
+        f"{url}/rest/v1/{table}?on_conflict={conflict_key}",
+        data=json.dumps(rows, allow_nan=False).encode(),
         headers={
             "Content-Type": "application/json",
-            "Prefer": "resolution=ignore-duplicates,return=minimal",
+            "Prefer": f"resolution={resolution},return=minimal",
         },
         method="POST",
     )
@@ -65,18 +74,63 @@ def insert_samples(url, key, samples):
         pass
 
 
-async def save_sensor_history(read_sensors, url, key, interval, max_age_ms):
-    pending = deque(maxlen=MAX_PENDING_SAMPLES)
-    last_reading_at = 0
-    # Use fixed UTC slots so a retry or a second writer has the same conflict key.
+def insert_samples(url, key, samples):
+    rows = [{**sample, "history_slot": sample["recorded_at"]} for sample in samples]
+    write_rows(url, key, "sensor_readings", "farm_id,history_slot", "ignore-duplicates", rows)
+
+
+def build_latest_rows(readings):
+    devices = {}
+    for sensor, reading in readings.items():
+        device = SENSOR_TO_DEVICE.get(sensor)
+        if device is not None:
+            devices.setdefault(device, {})[sensor] = reading
+
+    return {
+        device: {
+            "farm_id": "default", "device_id": device,
+            "recorded_at": datetime.fromtimestamp(
+                max(item["at"] for item in values.values()) / 1000, timezone.utc
+            ).isoformat(timespec="milliseconds"),
+            "readings": values,
+        }
+        for device, values in devices.items()
+    }
+
+
+async def sampling_slots(interval):
+    # Fixed UTC slots give history retries and concurrent writers the same key.
     next_slot = (int(time.time()) // interval + 1) * interval
     while True:
         await asyncio.sleep(max(0, next_slot - time.time()))
         now = time.time()
         slot = int(now) // interval * interval
-        if slot < next_slot:
+        if slot >= next_slot:
+            next_slot = slot + interval
+            yield slot, now
+
+
+async def publish_latest_sensors(read_sensors, url, key):
+    published = {}
+    async for _ in sampling_slots(LATEST_INTERVAL_SEC):
+        rows = build_latest_rows(read_sensors())
+        changed = {device: row for device, row in rows.items() if row != published.get(device)}
+        if not changed:
             continue
-        next_slot = slot + interval
+        try:
+            await asyncio.to_thread(
+                write_rows, url, key, "sensor_latest", "farm_id,device_id", "merge-duplicates", list(changed.values())
+            )
+        except (HTTPError, OSError) as error:
+            logger.warning("Supabase latest readings request failed (%s). Will retry.", getattr(error, "code", type(error).__name__))
+        else:
+            published.update(changed)
+
+
+async def save_sensor_history(read_sensors, url, key, interval, max_age_ms):
+    pending = deque(maxlen=MAX_PENDING_SAMPLES)
+    last_reading_at = 0
+    async for slot, now in sampling_slots(interval):
         sample, last_reading_at = build_sample(
             read_sensors(), slot, int(now * 1000), max_age_ms, last_reading_at
         )
@@ -101,7 +155,7 @@ async def save_sensor_history(read_sensors, url, key, interval, max_age_ms):
 async def sensor_history_worker(read_sensors, heartbeat_timeout_sec):
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
-    task = None
+    tasks = []
     if url or key:
         try:
             interval = int(os.getenv("SENSOR_HISTORY_INTERVAL_SEC", "60"))
@@ -113,17 +167,18 @@ async def sensor_history_worker(read_sensors, heartbeat_timeout_sec):
             ):
                 raise ValueError
         except ValueError:
-            logger.warning("Sensor history disabled. Check backend Supabase settings and interval.")
+            logger.warning("Supabase sensor publishing disabled. Check backend Supabase settings and interval.")
         else:
-            task = asyncio.create_task(
+            tasks = [asyncio.create_task(
                 save_sensor_history(read_sensors, url, key, interval, heartbeat_timeout_sec * 1000)
-            )
+            ), asyncio.create_task(publish_latest_sensors(read_sensors, url, key))]
             logger.info("Supabase sensor history enabled (every %s seconds).", interval)
+            logger.info("Supabase latest sensor readings enabled (every %s seconds).", LATEST_INTERVAL_SEC)
 
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+        with suppress(asyncio.CancelledError):
+            await asyncio.gather(*tasks)

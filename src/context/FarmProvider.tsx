@@ -11,7 +11,6 @@ import {
   isFreshLiveSnapshot,
   isLocalGatewayConnected,
   setLocalGatewayConnected,
-  snapshotFromSensorSample,
   syncHardwareConfig,
 } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
@@ -31,8 +30,10 @@ import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, LiveHardwareSnapshot, Outcome, Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
+import { mergeSensorSamples, useCloudSensors } from '../hooks/useCloudSensors'
 
 export function FarmProvider({ children, provider = demoProvider }: { children: ReactNode; provider?: Provider }) {
+  const cloudSensors = useCloudSensors()
   const [now, setNow] = useState(Date.now)
   const [state, setState] = useState(() => {
     const saved = provider.settings.load()
@@ -128,9 +129,6 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
         const alerts = mergeById(hydrated.alerts, prev.alerts, 100).sort((a, b) => b.at - a.at)
         const records = mergeById(hydrated.records, prev.records, 400).sort((a, b) => b.at - a.at)
-        const sampleMap = new Map(prev.samples.map(s => [s.at, s]))
-        for (const s of hydrated.samples) sampleMap.set(s.at, s)
-        const samples = [...sampleMap.values()].sort((a, b) => a.at - b.at)
 
         for (const item of analyses) syncedAnalysisIds.current.add(item.id)
         for (const item of records) syncedRecordIds.current.add(item.id)
@@ -138,12 +136,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
         if (hydrated.settings) lastSyncedSettingsJson.current = JSON.stringify(hydrated.settings)
         const nowMs = Date.now()
-        const latestSample = samples.at(-1)
-        const hydratedRemote = isFreshLiveSnapshot(hydrated.liveHardware, nowMs)
-          ? hydrated.liveHardware
-          : latestSample
-            ? snapshotFromSensorSample(latestSample, hydrated.liveHardware)
-            : null
+        const hydratedRemote = hydrated.liveHardware
         if (hydratedRemote) remoteHardwareRef.current = hydratedRemote
 
         const nextSettings = hydrated.settings ?? prev.settings
@@ -154,7 +147,6 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           snapshots,
           alerts,
           records,
-          samples,
         }
         if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydratedRemote, nowMs)) {
           nextState = applyLiveHardware(nextState, hydratedRemote, nowMs, false)
@@ -206,20 +198,6 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           syncedRecordIds.current.add(item.id)
           const prev = current.current
           applyState({ ...prev, records: upsertById(prev.records, item, 400) })
-        },
-        onSample: item => {
-          const prev = current.current
-          const sampleMap = new Map(prev.samples.map(s => [s.at, s]))
-          sampleMap.set(item.at, item)
-          const nextSamples = [...sampleMap.values()].sort((a, b) => a.at - b.at)
-          const nextBase: FarmState = { ...prev, samples: nextSamples }
-          if (!prev.settings.demo && !isLocalGatewayConnected()) {
-            const snap = snapshotFromSensorSample(item, remoteHardwareRef.current)
-            remoteHardwareRef.current = snap
-            applyState(applyLiveHardware(nextBase, snap, Date.now(), false))
-          } else {
-            applyState(nextBase)
-          }
         },
       })
     } else {
@@ -421,9 +399,13 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       }
     }
   }, [applyState, commit, notify, provider.camera])
-  const visibleState = useMemo(() => selectVisibleFarmState(state), [state])
+  const visibleState = useMemo(() => {
+    const visible = selectVisibleFarmState(state)
+    if (cloudSensors.samples.length === 0) return visible
+    return { ...visible, samples: mergeSensorSamples(visible.samples, cloudSensors.samples) }
+  }, [state, cloudSensors.samples])
   return <FarmContext.Provider value={{
-    state: visibleState, now, provider, feedback, apiHealth, setApiHealth,
+    state: visibleState, cloudSensors, now, provider, feedback, apiHealth, setApiHealth,
     analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
   }}>{children}</FarmContext.Provider>
 }
