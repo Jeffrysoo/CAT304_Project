@@ -41,10 +41,10 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
 
   try {
     const [settingsRes, analysesRes, snapshotsRes, alertsRes, recordsRes, samplesRes] = await Promise.all([
-      supabase.from('farm_settings').select('settings').eq('farm_id', FARM_ID).maybeSingle(),
+      supabase.from('settings').select('settings').eq('farm_id', FARM_ID).maybeSingle(),
       supabase.from('plant_analyses').select('*').eq('farm_id', FARM_ID).order('analyzed_at', { ascending: false }).limit(150),
-      supabase.from('camera_snapshots').select('*').eq('farm_id', FARM_ID).order('captured_at', { ascending: false }).limit(24),
-      supabase.from('farm_alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(100),
+      supabase.from('images').select('*').eq('farm_id', FARM_ID).order('captured_at', { ascending: false }).limit(24),
+      supabase.from('alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(100),
       supabase.from('activity_records').select('*').eq('farm_id', FARM_ID).order('recorded_at', { ascending: false }).limit(200),
       supabase.from('sensor_readings').select('*').eq('farm_id', FARM_ID).order('recorded_at', { ascending: false }).limit(500),
     ])
@@ -120,7 +120,7 @@ export async function saveFarmSettingsToSupabase(settings: Settings): Promise<vo
   const supabase = getSupabaseClient()
   if (!supabase) return
   try {
-    const { error } = await supabase.from('farm_settings').upsert(
+    const { error } = await supabase.from('settings').upsert(
       { farm_id: FARM_ID, settings, updated_at: new Date().toISOString() },
       { onConflict: 'farm_id' },
     )
@@ -168,7 +168,7 @@ export async function uploadSnapshotToSupabase(blob: Blob, snapshot: Pick<Snapsh
     }
     const { data: publicData } = supabase.storage.from(SNAPSHOT_BUCKET).getPublicUrl(storagePath)
     const publicUrl = publicData.publicUrl
-    const { error: rowError } = await supabase.from('camera_snapshots').upsert(
+    const { error: rowError } = await supabase.from('images').upsert(
       {
         id: snapshot.id,
         farm_id: FARM_ID,
@@ -247,7 +247,7 @@ export async function saveAlertsToSupabase(alerts: Alert[]): Promise<void> {
       resolved: Boolean(alert.resolved),
       created_at: new Date(alert.at).toISOString(),
     }))
-    const { error } = await supabase.from('farm_alerts').upsert(rows, { onConflict: 'id' })
+    const { error } = await supabase.from('alerts').upsert(rows, { onConflict: 'id' })
     if (error) console.warn('Supabase alerts save error:', error.message)
   } catch (err) {
     console.warn('Supabase alerts save failed:', err)
