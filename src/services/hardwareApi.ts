@@ -1,5 +1,5 @@
 import { DAY, deviceIds, SENSORS } from '../data/farm'
-import { sensorIds, type FarmState, type LiveHardwareEvent, type LiveHardwareSnapshot } from '../types/farm'
+import { sensorIds, type FarmState, type LiveHardwareEvent, type LiveHardwareSnapshot, type SensorSample } from '../types/farm'
 import { deviceConnection } from './devices'
 import { DISEASE_API_URL } from './diseaseApi'
 import { appendSample } from './history'
@@ -27,6 +27,32 @@ export function isFreshLiveSnapshot(snapshot: LiveHardwareSnapshot | null, now: 
   if (!snapshot) return false
   const timeoutMs = (snapshot.heartbeat_timeout_sec || 30) * 1000
   return now - snapshot.timestamp <= timeoutMs
+}
+
+export function snapshotFromSensorSample(sample: SensorSample, existing?: LiveHardwareSnapshot | null): LiveHardwareSnapshot {
+  const devices: LiveHardwareSnapshot['devices'] = { ...(existing?.devices ?? {}) }
+  const sensors: LiveHardwareSnapshot['sensors'] = { ...(existing?.sensors ?? {}) }
+  let hasReading = false
+
+  for (const id of sensorIds) {
+    const val = sample.values[id]
+    if (typeof val === 'number') {
+      sensors[id] = { value: val, at: sample.at }
+      devices[SENSORS[id].device] = { connection: 'online', last_seen: sample.at }
+      hasReading = true
+    }
+  }
+  if (hasReading) {
+    devices.controller = { connection: 'online', last_seen: sample.at }
+  }
+
+  return {
+    timestamp: Math.max(sample.at, existing?.timestamp ?? 0),
+    heartbeat_timeout_sec: Math.max(existing?.heartbeat_timeout_sec ?? 30, 90),
+    devices,
+    sensors,
+    actuators: { ...(existing?.actuators ?? {}) },
+  }
 }
 
 export async function fetchHardwareTelemetry(signal?: AbortSignal): Promise<LiveHardwareSnapshot> {
@@ -288,7 +314,12 @@ function syncLiveDeviceAlerts(state: FarmState, now: number): FarmState {
   return next
 }
 
-export function applyLiveHardware(state: FarmState, snapshot: LiveHardwareSnapshot | null, now: number): FarmState {
+export function applyLiveHardware(
+  state: FarmState,
+  snapshot: LiveHardwareSnapshot | null,
+  now: number,
+  appendToSamples = true,
+): FarmState {
   if (!snapshot) {
     const base = state.liveHardware == null ? state : { ...state, liveHardware: null }
     return sensorAlerts(syncLiveDeviceAlerts(base, now), now)
@@ -321,7 +352,7 @@ export function applyLiveHardware(state: FarmState, snapshot: LiveHardwareSnapsh
   }
 
   let next: FarmState = { ...state, liveHardware: snapshot, devices, sensors }
-  if (sensorUpdated) {
+  if (sensorUpdated && appendToSamples) {
     const values = Object.fromEntries(sensorIds.flatMap(id => {
       const val = getReading(next, id, now)
       return val === null ? [] : [[id, val]]

@@ -4,7 +4,7 @@ import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
-import { applyLiveHardware, buildHardwareConfig, hasOnlineLiveDevice, isFreshLiveSnapshot, sendEmergencyStop } from '../src/services/hardwareApi'
+import { applyLiveHardware, buildHardwareConfig, hasOnlineLiveDevice, isFreshLiveSnapshot, sendEmergencyStop, snapshotFromSensorSample } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, selectVisibleFarmState, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -770,4 +770,19 @@ test('hasOnlineLiveDevice and isFreshLiveSnapshot evaluate remote live hardware 
   assert.equal(isFreshLiveSnapshot(freshSnap, start + 35_000), false)
   assert.equal(hasOnlineLiveDevice({ ...freshSnap, devices: { controller: { connection: 'offline', last_seen: start } } }), false)
   assert.equal(isFreshLiveSnapshot(null, start), false)
+})
+
+test('snapshotFromSensorSample updates live reading displays without duplicating samples', () => {
+  const farm = changeSettings(createFarm(start), { ...createFarm(start).settings, demo: false }, start + 1000)
+  const sample = { at: start + 2000, values: { moisture: 47.2, temperature: 29.1, humidity: 64 }, live: true }
+  const snap = snapshotFromSensorSample(sample)
+  const updated = applyLiveHardware({ ...farm, samples: [sample] }, snap, start + 2500, false)
+
+  assert.equal(deviceConnection(updated, 'controller'), 'online')
+  assert.equal(deviceConnection(updated, 'soil'), 'online')
+  assert.equal(deviceConnection(updated, 'climate'), 'online')
+  assert.equal(getReading(updated, 'moisture', start + 2500), 47.2)
+  assert.equal(getReading(updated, 'temperature', start + 2500), 29.1)
+  assert.equal(getReading(updated, 'humidity', start + 2500), 64)
+  assert.equal(updated.samples.length, 1)
 })

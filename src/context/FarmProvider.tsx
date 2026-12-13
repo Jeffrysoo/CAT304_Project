@@ -11,6 +11,7 @@ import {
   isFreshLiveSnapshot,
   isLocalGatewayConnected,
   setLocalGatewayConnected,
+  snapshotFromSensorSample,
   syncHardwareConfig,
 } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
@@ -136,7 +137,14 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         for (const item of alerts) syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
         for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
         if (hydrated.settings) lastSyncedSettingsJson.current = JSON.stringify(hydrated.settings)
-        if (hydrated.liveHardware) remoteHardwareRef.current = hydrated.liveHardware
+        const nowMs = Date.now()
+        const latestSample = samples.at(-1)
+        const hydratedRemote = isFreshLiveSnapshot(hydrated.liveHardware, nowMs)
+          ? hydrated.liveHardware
+          : latestSample
+            ? snapshotFromSensorSample(latestSample, hydrated.liveHardware)
+            : null
+        if (hydratedRemote) remoteHardwareRef.current = hydratedRemote
 
         const nextSettings = hydrated.settings ?? prev.settings
         let nextState: FarmState = {
@@ -148,8 +156,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           records,
           samples,
         }
-        if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydrated.liveHardware, Date.now())) {
-          nextState = applyLiveHardware(nextState, hydrated.liveHardware, Date.now())
+        if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydratedRemote, nowMs)) {
+          nextState = applyLiveHardware(nextState, hydratedRemote, nowMs, false)
         }
         applyState(nextState)
       })
@@ -203,7 +211,15 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           const prev = current.current
           const sampleMap = new Map(prev.samples.map(s => [s.at, s]))
           sampleMap.set(item.at, item)
-          applyState({ ...prev, samples: [...sampleMap.values()].sort((a, b) => a.at - b.at) })
+          const nextSamples = [...sampleMap.values()].sort((a, b) => a.at - b.at)
+          const nextBase: FarmState = { ...prev, samples: nextSamples }
+          if (!prev.settings.demo && !isLocalGatewayConnected()) {
+            const snap = snapshotFromSensorSample(item, remoteHardwareRef.current)
+            remoteHardwareRef.current = snap
+            applyState(applyLiveHardware(nextBase, snap, Date.now(), false))
+          } else {
+            applyState(nextBase)
+          }
         },
       })
     } else {
