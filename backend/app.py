@@ -57,7 +57,6 @@ DEVICE_IDS = (
     "soil",
     "climate",
     "light",
-    "ph",
     "reservoir",
     "pump",
     "dispenser",
@@ -106,7 +105,6 @@ class TelemetrySensors(BaseModel):
     temperature: SensorValue = None
     humidity: SensorValue = None
     light: SensorValue = None
-    ph: SensorValue = None
     reservoir: SensorValue = None
 
 

@@ -13,13 +13,13 @@ class SensorHistoryTest(unittest.IsolatedAsyncioTestCase):
             "moisture": {"value": 0, "at": 59_000},
             "temperature": {"value": 25, "at": 20_000},
             "humidity": {"value": float("nan"), "at": 59_000},
-            "ph": {"value": 15, "at": 59_000},
+            "light": {"value": -1, "at": 59_000},
         }
         sample, last_reading_at = build_sample(readings, 60, 60_000, 30_000, 0)
         self.assertEqual(sample, {
             "farm_id": "default", "recorded_at": "1970-01-01T00:01:00+00:00",
             "moisture": 0, "temperature": None, "humidity": None,
-            "light": None, "ph": None, "reservoir": None,
+            "light": None, "reservoir": None,
         })
         self.assertEqual(build_sample(readings, 61, 61_000, 30_000, last_reading_at), (None, last_reading_at))
 

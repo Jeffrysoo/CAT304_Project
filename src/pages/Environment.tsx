@@ -61,7 +61,7 @@ export function Environment() {
     <PageHeading title="Environment" description="Monitor growing conditions and adjust your target sensor ranges." />
     <div className="sensor-grid">{sensorIds.map(id => <SensorCard key={id} id={id} state={state} now={now} cloud={cloudSensors.latest} />)}</div>
     <div id="sensor-detail" className="section-block scroll-target">
-      <Panel title={definition.label.split(' ').map(word => word === 'pH' ? 'pH' : titleCase(word)).join(' ') + ' Trends'} subtitle="Choose a sensor and time range to explore individual readings." action={<RangeSelect value={range} onChange={setRange} />}>
+      <Panel title={definition.label + ' Trends'} subtitle="Choose a sensor and time range to explore individual readings." action={<RangeSelect value={range} onChange={setRange} />}>
         <div className="filter-tabs" role="group" aria-label="Sensor chart">{sensorIds.map(id => <Button key={id} variant={sensor === id ? 'primary' : 'secondary'} aria-pressed={sensor === id} onClick={() => setSensor(id)}>{SENSORS[id].label}</Button>)}</div>
         <dl className="stat-grid">{metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <SensorChart id={sensor} data={points} range={range} units={units} />

@@ -9,7 +9,7 @@ import { sensorIds, type HistoryRecord, type RecordType, type SensorId } from '.
 import { dateText, fromLocalDateTime, localDay, numberText, rangeStart } from '../utils/format'
 
 const labels: Record<RecordType, string> = {
-  moisture: 'Soil moisture', temperature: 'Temperature', humidity: 'Air humidity', light: 'Light intensity', ph: 'Soil pH', reservoir: 'Water reservoir',
+  moisture: 'Soil moisture', temperature: 'Temperature', humidity: 'Air humidity', light: 'Light intensity', reservoir: 'Water reservoir',
   freshness: 'Plant freshness', watering: 'Watering frequency', water: 'Estimated water consumption', fertilizer: 'Estimated fertilizer consumption',
   disease: 'Disease detection', camera: 'Camera', 'rain-skip': 'Rain postponement', device: 'Device', system: 'System',
 }

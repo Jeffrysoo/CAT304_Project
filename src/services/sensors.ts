@@ -95,11 +95,11 @@ export function refreshSensors(state: FarmState, now: number) {
       devices[definition.device] = { ...devices[definition.device], lastSeen: now }
       if (old.quality === 'stale') continue
       const phase = Math.sin(now / 270_000 + sensorIds.indexOf(id))
-      const amplitude = id === 'light' ? 180 : id === 'ph' ? 0.04 : id === 'temperature' ? 0.3 : 1
+      const amplitude = id === 'light' ? 180 : id === 'temperature' ? 0.3 : 1
       const drifting = id === 'reservoir' ? old.value ?? definition.initial
         : id === 'moisture' ? (old.value ?? definition.initial) - 0.08
         : definition.initial + amplitude * phase
-      const value = old.manual ? old.value : Number(clamp(drifting, definition.floor, definition.limit).toFixed(id === 'ph' || id === 'moisture' || id === 'temperature' || id === 'reservoir' ? 2 : 0))
+      const value = old.manual ? old.value : Number(clamp(drifting, definition.floor, definition.limit).toFixed(id === 'moisture' || id === 'temperature' || id === 'reservoir' ? 2 : 0))
       sensors[id] = { ...old, value, at: now }
     }
     for (const id of ['pump', 'dispenser'] as const) {

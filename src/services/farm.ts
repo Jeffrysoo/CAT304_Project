@@ -66,9 +66,9 @@ export function createFarm(now: number): FarmState {
   const devices = Object.fromEntries(deviceIds.map(id => [id, { label: DEVICES[id].name, connection: 'online', lastSeen: now }])) as FarmState['devices']
   const offsets = [...Array.from({ length: 30 * 24 }, (_, i) => (30 * 24 - i) * HOUR), ...Array.from({ length: 12 }, (_, i) => (11 - i) * 5 * MINUTE)]
   const samples: SensorSample[] = offsets.map((offset, i) => ({ at: now - offset, values: Object.fromEntries(sensorIds.map((id, j) => {
-    const amplitude = [3.8, 2.2, 6, 1400, 0.28, 5][j]
+    const amplitude = [3.8, 2.2, 6, 1400, 5][j]
     const shift = Math.sin(i * 0.59 + j) * 0.57 + Math.cos(i * 0.27 + j) * 0.43
-    return [id, Number((SENSORS[id].initial + (offset === 0 ? 0 : shift * amplitude)).toFixed(id === 'ph' || id === 'temperature' ? 1 : 0))]
+    return [id, Number((SENSORS[id].initial + (offset === 0 ? 0 : shift * amplitude)).toFixed(id === 'temperature' ? 1 : 0))]
   })) }))
   const settings = defaultSettings(now)
   let state: FarmState = {
@@ -239,7 +239,6 @@ export function runScenario(state: FarmState, scenario: Scenario, now: number) {
   if (scenario === 'heat') return simulateSensor(updated, 'temperature', 'value', now, 38)
   if (scenario === 'humidity-low') return simulateSensor(updated, 'humidity', 'value', now, 34)
   if (scenario === 'light-low') return simulateSensor(updated, 'light', 'value', now, 2200)
-  if (scenario === 'ph-acidic') return simulateSensor(updated, 'ph', 'value', now, 4.9)
   if (scenario === 'low') return simulateSensor(updated, 'reservoir', 'value', now, 12)
   if (scenario === 'disease') return analyze(updated, { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now, 'possible')
   if (scenario === 'wilting') return analyze(simulateSensor(updated, 'moisture', 'value', now, 12), { source: 'Demo scenario', width: 1024, height: 768, bytes: 0 }, now)

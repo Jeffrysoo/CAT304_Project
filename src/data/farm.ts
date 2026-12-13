@@ -11,14 +11,13 @@ export const SENSORS: Record<SensorId, SensorDefinition> = {
   temperature: { label: 'Temperature', unit: '°C', initial: 28, device: 'climate', color: '#df9667', min: 22, max: 32, floor: -20, limit: 80, step: 0.1 },
   humidity: { label: 'Air Humidity', unit: '%', initial: 65, device: 'climate', color: '#67a2bf', min: 50, max: 80, floor: 0, limit: 100, step: 1 },
   light: { label: 'Light Intensity', unit: 'lux', initial: 8500, device: 'light', color: '#c79432', min: 5000, max: 12000, floor: 0, limit: 200000, step: 10 },
-  ph: { label: 'Soil pH', unit: 'pH', initial: 6.5, device: 'ph', color: '#9a83b6', min: 6, max: 7, floor: 0, limit: 14, step: 0.1 },
   reservoir: { label: 'Water Reservoir', unit: '%', initial: 78, device: 'reservoir', color: '#568bb8', min: 25, max: 100, floor: 0, limit: 100, step: 1 },
 }
 
 export const DEVICES: Record<DeviceId, { name: string; type: string }> = {
   controller: { name: 'ESP32 main controller', type: 'Controller' }, camera: { name: 'ESP32-CAM', type: 'Camera' },
   soil: { name: 'Soil moisture sensor', type: 'Sensor' }, climate: { name: 'Temperature and humidity', type: 'Sensor' },
-  light: { name: 'Light intensity sensor', type: 'Sensor' }, ph: { name: 'Soil pH sensor', type: 'Sensor' },
+  light: { name: 'Light intensity sensor', type: 'Sensor' },
   reservoir: { name: 'Water reservoir sensor', type: 'Sensor' }, pump: { name: 'Water pump', type: 'Actuator' },
   dispenser: { name: 'Fertilizer dispenser', type: 'Actuator' },
 }
@@ -40,7 +39,6 @@ export const scenarioGroups: ReadonlyArray<{ title: string; items: ReadonlyArray
       { id: 'heat', label: 'High Temperature' },
       { id: 'humidity-low', label: 'Low Humidity' },
       { id: 'light-low', label: 'Low Light Intensity' },
-      { id: 'ph-acidic', label: 'Acidic Soil pH' },
       { id: 'low', label: 'Low Water Reservoir' },
     ],
   },

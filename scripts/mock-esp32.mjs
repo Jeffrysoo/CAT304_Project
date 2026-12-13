@@ -26,13 +26,12 @@ function evaluateRainDecision(configRes) {
 async function sendTelemetry() {
   const payload = {
     device_id: 'controller',
-    devices_online: ['controller', 'camera', 'soil', 'climate', 'light', 'ph', 'reservoir', 'pump', 'dispenser'],
+    devices_online: ['controller', 'camera', 'soil', 'climate', 'light', 'reservoir', 'pump', 'dispenser'],
     sensors: {
       moisture: 44.5,
       temperature: 28.4,
       humidity: 66,
       light: 8600,
-      ph: 6.5,
       reservoir: 77,
     },
     actuators: {

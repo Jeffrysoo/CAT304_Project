@@ -164,9 +164,9 @@ test('createFarm populates disease history and restartFarm backfills legacy sing
 })
 
 test('CSV preserves quotes, row boundaries, values and spreadsheet-safe text', () => {
-  const csv = makeCsv([{ id: '1', at: start, type: 'ph', value: 6.5, status: 'Recorded', source: 'Demo sensor', description: '=Some "text", here' }])
+  const csv = makeCsv([{ id: '1', at: start, type: 'temperature', value: 26.5, status: 'Recorded', source: 'Demo sensor', description: '=Some "text", here' }])
   assert.match(csv, /Date and time \(MYT\)/)
-  assert.ok(csv.includes('"Soil pH","6.5"'))
+  assert.ok(csv.includes('"Temperature","26.5"'))
   assert.ok(csv.includes(`"'=Some ""text"", here"`))
 })
 
@@ -542,9 +542,6 @@ test('categorized demo scenarios apply expected conditions and normal restores a
 
   farm = runScenario(farm, 'wet', start + 2000)
   assert.equal(getReading(farm, 'moisture', start + 2000), 82)
-
-  farm = runScenario(farm, 'ph-acidic', start + 3000)
-  assert.equal(getReading(farm, 'ph', start + 3000), 4.9)
 
   farm = runScenario(farm, 'wilting', start + 4000)
   assert.equal(farm.analyses.find(r => r.kind === 'freshness')?.attention, true)

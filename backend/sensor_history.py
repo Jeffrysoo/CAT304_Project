@@ -21,7 +21,6 @@ SENSOR_TO_DEVICE = {
     "temperature": "climate",
     "humidity": "climate",
     "light": "light",
-    "ph": "ph",
     "reservoir": "reservoir",
 }
 READING_RANGES = {
@@ -29,7 +28,6 @@ READING_RANGES = {
     "temperature": (-20, 80),
     "humidity": (0, 100),
     "light": (0, 200000),
-    "ph": (0, 14),
     "reservoir": (0, 100),
 }
 

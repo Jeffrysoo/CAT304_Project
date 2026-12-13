@@ -1,6 +1,6 @@
-export const sensorIds = ['moisture', 'temperature', 'humidity', 'light', 'ph', 'reservoir'] as const
+export const sensorIds = ['moisture', 'temperature', 'humidity', 'light', 'reservoir'] as const
 export type SensorId = typeof sensorIds[number]
-export type DeviceId = 'controller' | 'camera' | 'soil' | 'climate' | 'light' | 'ph' | 'reservoir' | 'pump' | 'dispenser'
+export type DeviceId = 'controller' | 'camera' | 'soil' | 'climate' | 'light' | 'reservoir' | 'pump' | 'dispenser'
 export type Connection = 'online' | 'offline' | 'unavailable'
 export type Quality = 'good' | 'invalid' | 'missing' | 'stale'
 export type SensorStatus = 'normal' | 'warning' | 'critical' | 'unavailable' | 'invalid' | 'stale' | 'empty'
@@ -17,7 +17,6 @@ export type Scenario =
   | 'heat'
   | 'humidity-low'
   | 'light-low'
-  | 'ph-acidic'
   | 'low'
   | 'disease'
   | 'wilting'
