@@ -5,7 +5,29 @@ import { DISEASE_API_URL } from './diseaseApi'
 import { appendSample } from './history'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { getReading } from './sensors'
+import { enqueueRemoteCommandToSupabase, isSupabaseConfigured, type RemoteCommand } from './supabase'
 import { rainExpected, WEATHER_MAX_AGE } from './weather'
+
+let localGatewayConnected = false
+
+export function setLocalGatewayConnected(online: boolean): void {
+  localGatewayConnected = online
+}
+
+export function isLocalGatewayConnected(): boolean {
+  return localGatewayConnected
+}
+
+export function hasOnlineLiveDevice(snapshot: LiveHardwareSnapshot | null): boolean {
+  if (!snapshot) return false
+  return Object.values(snapshot.devices).some(dev => dev?.connection === 'online')
+}
+
+export function isFreshLiveSnapshot(snapshot: LiveHardwareSnapshot | null, now: number): boolean {
+  if (!snapshot) return false
+  const timeoutMs = (snapshot.heartbeat_timeout_sec || 30) * 1000
+  return now - snapshot.timestamp <= timeoutMs
+}
 
 export async function fetchHardwareTelemetry(signal?: AbortSignal): Promise<LiveHardwareSnapshot> {
   const res = await fetch(`${DISEASE_API_URL}/telemetry`, { signal })
@@ -21,19 +43,44 @@ export async function sendHardwareCommand(command: {
   duration_sec?: number
   dosage_ml?: number
 }): Promise<boolean> {
+  if (!localGatewayConnected && isSupabaseConfigured()) {
+    return enqueueRemoteCommandToSupabase({
+      commandType: 'actuator',
+      actuator: command.actuator,
+      action: command.action,
+      durationSec: command.duration_sec,
+      dosageMl: command.dosage_ml,
+    })
+  }
   try {
     const res = await fetch(`${DISEASE_API_URL}/commands`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
     })
-    return res.ok
+    if (res.ok) return true
   } catch {
-    return false
+    // Fall back to Supabase remote command queue when local gateway is unreachable.
   }
+  if (isSupabaseConfigured()) {
+    return enqueueRemoteCommandToSupabase({
+      commandType: 'actuator',
+      actuator: command.actuator,
+      action: command.action,
+      durationSec: command.duration_sec,
+      dosageMl: command.dosage_ml,
+    })
+  }
+  return false
 }
 
 export async function sendEmergencyStop(active: boolean): Promise<boolean> {
+  if (!localGatewayConnected && isSupabaseConfigured()) {
+    return enqueueRemoteCommandToSupabase({
+      commandType: 'emergency',
+      emergencyActive: active,
+    })
+  }
   try {
     const res = await fetch(`${DISEASE_API_URL}/emergency`, {
       method: 'POST',
@@ -42,7 +89,14 @@ export async function sendEmergencyStop(active: boolean): Promise<boolean> {
     })
     if (res.ok) return true
   } catch {
-    // Fall through to individual stop commands if /emergency is unavailable.
+    // Fall through to individual stop commands or Supabase queue if /emergency is unavailable.
+  }
+  if (isSupabaseConfigured()) {
+    const queued = await enqueueRemoteCommandToSupabase({
+      commandType: 'emergency',
+      emergencyActive: active,
+    })
+    if (queued) return true
   }
   if (!active) return false
   const [pumpOk, dispenserOk] = await Promise.all([
@@ -50,6 +104,35 @@ export async function sendEmergencyStop(active: boolean): Promise<boolean> {
     sendHardwareCommand({ actuator: 'dispenser', action: 'stop' }),
   ])
   return pumpOk || dispenserOk
+}
+
+export async function forwardRemoteCommandToLocalGateway(cmd: RemoteCommand): Promise<boolean> {
+  try {
+    if (cmd.commandType === 'emergency') {
+      const res = await fetch(`${DISEASE_API_URL}/emergency`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: Boolean(cmd.emergencyActive) }),
+      })
+      return res.ok
+    }
+    if (cmd.actuator && cmd.action) {
+      const res = await fetch(`${DISEASE_API_URL}/commands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actuator: cmd.actuator,
+          action: cmd.action,
+          duration_sec: cmd.durationSec,
+          dosage_ml: cmd.dosageMl,
+        }),
+      })
+      return res.ok
+    }
+    return false
+  } catch {
+    return false
+  }
 }
 
 export function buildHardwareConfig(state: FarmState) {

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { sensorIds, type Alert, type AnalysisResult, type HistoryRecord, type SensorSample, type Settings, type Snapshot } from '../types/farm'
+import { sensorIds, type Alert, type AnalysisResult, type HistoryRecord, type LiveHardwareSnapshot, type SensorSample, type Settings, type Snapshot } from '../types/farm'
 
 const FARM_ID = 'default'
 const SNAPSHOT_BUCKET = 'plant-snapshots'
@@ -26,8 +26,21 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client
 }
 
+export interface RemoteCommand {
+  id: string
+  commandType: 'actuator' | 'emergency'
+  actuator?: 'pump' | 'dispenser'
+  action?: 'start' | 'stop'
+  durationSec?: number
+  dosageMl?: number
+  emergencyActive?: boolean
+  status: 'pending' | 'dispatched'
+  createdAt: number
+}
+
 export interface SupabaseHydration {
   settings: Settings | null
+  liveHardware: LiveHardwareSnapshot | null
   analyses: AnalysisResult[]
   snapshots: Snapshot[]
   alerts: Alert[]
@@ -99,13 +112,28 @@ function mapSampleRow(row: Record<string, unknown>): SensorSample {
   return { at: Date.parse(String(row.recorded_at)), values, live: true }
 }
 
+function mapCommandRow(row: Record<string, unknown>): RemoteCommand {
+  return {
+    id: String(row.id),
+    commandType: row.command_type === 'emergency' ? 'emergency' : 'actuator',
+    actuator: row.actuator === 'pump' || row.actuator === 'dispenser' ? row.actuator : undefined,
+    action: row.action === 'start' || row.action === 'stop' ? row.action : undefined,
+    durationSec: typeof row.duration_sec === 'number' ? row.duration_sec : undefined,
+    dosageMl: typeof row.dosage_ml === 'number' ? row.dosage_ml : undefined,
+    emergencyActive: typeof row.emergency_active === 'boolean' ? row.emergency_active : undefined,
+    status: row.status === 'dispatched' ? 'dispatched' : 'pending',
+    createdAt: Date.parse(String(row.created_at)),
+  }
+}
+
 export async function loadSupabaseHydration(): Promise<SupabaseHydration | null> {
   const supabase = getSupabaseClient()
   if (!supabase) return null
 
   try {
-    const [settingsRes, analysesRes, snapshotsRes, alertsRes, recordsRes, samplesRes] = await Promise.all([
+    const [settingsRes, deviceStatusRes, analysesRes, snapshotsRes, alertsRes, recordsRes, samplesRes] = await Promise.all([
       supabase.from('settings').select('settings').eq('farm_id', FARM_ID).maybeSingle(),
+      supabase.from('device_status').select('snapshot').eq('farm_id', FARM_ID).maybeSingle(),
       supabase.from('plant_analyses').select('*').eq('farm_id', FARM_ID).order('analyzed_at', { ascending: false }).limit(150),
       supabase.from('images').select('*').eq('farm_id', FARM_ID).order('captured_at', { ascending: false }).limit(24),
       supabase.from('alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(100),
@@ -114,13 +142,14 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
     ])
 
     const settings = settingsRes.data?.settings ? (settingsRes.data.settings as Settings) : null
+    const liveHardware = deviceStatusRes.data?.snapshot ? (deviceStatusRes.data.snapshot as LiveHardwareSnapshot) : null
     const analyses = (analysesRes.data ?? []).map(row => mapAnalysisRow(row as Record<string, unknown>))
     const snapshots = (snapshotsRes.data ?? []).map(row => mapSnapshotRow(row as Record<string, unknown>))
     const alerts = (alertsRes.data ?? []).map(row => mapAlertRow(row as Record<string, unknown>))
     const records = (recordsRes.data ?? []).map(row => mapRecordRow(row as Record<string, unknown>))
     const samples = (samplesRes.data ?? []).map(row => mapSampleRow(row as Record<string, unknown>)).reverse()
 
-    return { settings, analyses, snapshots, alerts, records, samples }
+    return { settings, liveHardware, analyses, snapshots, alerts, records, samples }
   } catch (err) {
     console.warn('Supabase hydration failed:', err)
     return null
@@ -129,6 +158,8 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
 
 export interface SupabaseRealtimeHandlers {
   onSettings(settings: Settings): void
+  onDeviceStatus?(snapshot: LiveHardwareSnapshot): void
+  onRemoteCommand?(cmd: RemoteCommand): void
   onAnalysis(item: AnalysisResult): void
   onSnapshot(item: Snapshot): void
   onAlert(item: Alert): void
@@ -165,6 +196,16 @@ export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers):
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_readings', filter: `farm_id=eq.${FARM_ID}` }, payload => {
       const row = payload.new as Record<string, unknown> | null
       if (row?.recorded_at) handlers.onSample(mapSampleRow(row))
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'device_status', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const snapshot = (payload.new as { snapshot?: LiveHardwareSnapshot } | null)?.snapshot
+      if (snapshot && handlers.onDeviceStatus) handlers.onDeviceStatus(snapshot)
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'actuator_commands', filter: `farm_id=eq.${FARM_ID}` }, payload => {
+      const row = payload.new as Record<string, unknown> | null
+      if (row?.id && row.status === 'pending' && handlers.onRemoteCommand) {
+        handlers.onRemoteCommand(mapCommandRow(row))
+      }
     })
     .subscribe()
 
@@ -308,5 +349,59 @@ export async function saveAlertsToSupabase(alerts: Alert[]): Promise<void> {
     if (error) console.warn('Supabase alerts save error:', error.message)
   } catch (err) {
     console.warn('Supabase alerts save failed:', err)
+  }
+}
+
+export async function saveDeviceStatusToSupabase(snapshot: LiveHardwareSnapshot): Promise<void> {
+  const supabase = getSupabaseClient()
+  if (!supabase) return
+  try {
+    const { error } = await supabase.from('device_status').upsert(
+      { farm_id: FARM_ID, snapshot, updated_at: new Date().toISOString() },
+      { onConflict: 'farm_id' },
+    )
+    if (error) console.warn('Supabase device_status save error:', error.message)
+  } catch (err) {
+    console.warn('Supabase device_status save failed:', err)
+  }
+}
+
+export async function enqueueRemoteCommandToSupabase(
+  cmd: Omit<RemoteCommand, 'id' | 'status' | 'createdAt'>,
+): Promise<boolean> {
+  const supabase = getSupabaseClient()
+  if (!supabase) return false
+  try {
+    const id = `cmd-${Date.now()}-${globalThis.crypto.randomUUID()}`
+    const { error } = await supabase.from('actuator_commands').insert({
+      id,
+      farm_id: FARM_ID,
+      command_type: cmd.commandType,
+      actuator: cmd.actuator ?? null,
+      action: cmd.action ?? null,
+      duration_sec: cmd.durationSec ?? null,
+      dosage_ml: cmd.dosageMl ?? null,
+      emergency_active: cmd.emergencyActive ?? null,
+      status: 'pending',
+    })
+    if (error) {
+      console.warn('Supabase remote command enqueue error:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.warn('Supabase remote command enqueue failed:', err)
+    return false
+  }
+}
+
+export async function markRemoteCommandDispatched(id: string): Promise<void> {
+  const supabase = getSupabaseClient()
+  if (!supabase) return
+  try {
+    const { error } = await supabase.from('actuator_commands').update({ status: 'dispatched' }).eq('id', id)
+    if (error) console.warn('Supabase remote command update error:', error.message)
+  } catch (err) {
+    console.warn('Supabase remote command update failed:', err)
   }
 }

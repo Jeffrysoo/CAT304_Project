@@ -4,7 +4,7 @@ import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
-import { applyLiveHardware, buildHardwareConfig, sendEmergencyStop } from '../src/services/hardwareApi'
+import { applyLiveHardware, buildHardwareConfig, hasOnlineLiveDevice, isFreshLiveSnapshot, sendEmergencyStop } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, selectVisibleFarmState, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -711,4 +711,19 @@ test('buildHardwareConfig packages weather rain decision and applyLiveHardware i
   const polledAgain = applyLiveHardware(withEvents, snapshot, start + 5000)
   assert.equal(polledAgain.records.filter(r => r.id === 'hw-event-rain-1').length, 1)
   assert.equal(polledAgain.alerts.filter(a => a.key === 'hw-event-rain-1').length, 1)
+})
+
+test('hasOnlineLiveDevice and isFreshLiveSnapshot evaluate remote live hardware snapshots', () => {
+  const freshSnap = {
+    timestamp: start,
+    heartbeat_timeout_sec: 30,
+    devices: { controller: { connection: 'online' as const, last_seen: start } },
+    sensors: {},
+    actuators: {},
+  }
+  assert.equal(hasOnlineLiveDevice(freshSnap), true)
+  assert.equal(isFreshLiveSnapshot(freshSnap, start + 15_000), true)
+  assert.equal(isFreshLiveSnapshot(freshSnap, start + 35_000), false)
+  assert.equal(hasOnlineLiveDevice({ ...freshSnap, devices: { controller: { connection: 'offline', last_seen: start } } }), false)
+  assert.equal(isFreshLiveSnapshot(null, start), false)
 })

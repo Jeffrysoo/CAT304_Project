@@ -3,14 +3,25 @@ import { analyze, applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
-import { applyLiveHardware, fetchHardwareTelemetry, syncHardwareConfig } from '../services/hardwareApi'
+import {
+  applyLiveHardware,
+  fetchHardwareTelemetry,
+  forwardRemoteCommandToLocalGateway,
+  hasOnlineLiveDevice,
+  isFreshLiveSnapshot,
+  isLocalGatewayConnected,
+  setLocalGatewayConnected,
+  syncHardwareConfig,
+} from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
 import {
   isSupabaseConfigured,
   loadSupabaseHydration,
+  markRemoteCommandDispatched,
   saveActivityRecordsToSupabase,
   saveAnalysesToSupabase,
   saveAlertsToSupabase,
+  saveDeviceStatusToSupabase,
   saveFarmSettingsToSupabase,
   saveSensorSampleToSupabase,
   subscribeToSupabaseRealtime,
@@ -18,7 +29,7 @@ import {
 } from '../services/supabase'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
-import type { FarmState, Outcome, Snapshot } from '../types/farm'
+import type { FarmState, LiveHardwareSnapshot, Outcome, Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
 
 export function FarmProvider({ children, provider = demoProvider }: { children: ReactNode; provider?: Provider }) {
@@ -38,6 +49,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   const syncedRecordIds = useRef(new Set(state.records.map(item => item.id)))
   const syncedAlertState = useRef(new Map(state.alerts.map(item => [item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`])))
   const lastSyncedSettingsJson = useRef<string | null>(null)
+  const remoteHardwareRef = useRef<LiveHardwareSnapshot | null>(null)
   const hydratedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -125,16 +137,22 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         for (const item of alerts) syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
         for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
         if (hydrated.settings) lastSyncedSettingsJson.current = JSON.stringify(hydrated.settings)
+        if (hydrated.liveHardware) remoteHardwareRef.current = hydrated.liveHardware
 
-        applyState({
+        const nextSettings = hydrated.settings ?? prev.settings
+        let nextState: FarmState = {
           ...prev,
-          settings: hydrated.settings ?? prev.settings,
+          settings: nextSettings,
           analyses,
           snapshots,
           alerts,
           records,
           samples,
-        })
+        }
+        if (!nextSettings.demo && !isLocalGatewayConnected() && isFreshLiveSnapshot(hydrated.liveHardware, Date.now())) {
+          nextState = applyLiveHardware(nextState, hydrated.liveHardware, Date.now())
+        }
+        applyState(nextState)
       })
 
       const upsertById = <T extends { id: string; at: number }>(list: T[], item: T, max: number) =>
@@ -148,6 +166,19 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           const prev = current.current
           if (JSON.stringify(prev.settings) === json) return
           applyState({ ...prev, settings: incoming })
+        },
+        onDeviceStatus: snapshot => {
+          remoteHardwareRef.current = snapshot
+          const prev = current.current
+          if (!prev.settings.demo && !isLocalGatewayConnected()) {
+            applyState(applyLiveHardware(prev, snapshot, Date.now()))
+          }
+        },
+        onRemoteCommand: cmd => {
+          if (!isLocalGatewayConnected()) return
+          void forwardRemoteCommandToLocalGateway(cmd).then(ok => {
+            if (ok) void markRemoteCommandDispatched(cmd.id)
+          })
         },
         onAnalysis: item => {
           syncedAnalysisIds.current.add(item.id)
@@ -226,28 +257,46 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
   useEffect(() => {
     if (state.settings.demo) {
+      setLocalGatewayConnected(false)
       if (current.current.liveHardware != null) {
         applyState(applyLiveHardware(current.current, null, Date.now()))
       }
       return
     }
     const controller = new AbortController()
+    const applyFallbackOrOffline = (nowMs: number) => {
+      setLocalGatewayConnected(false)
+      const remote = remoteHardwareRef.current
+      if (isFreshLiveSnapshot(remote, nowMs)) {
+        applyState(applyLiveHardware(current.current, remote, nowMs))
+      } else {
+        applyState(applyLiveHardware(current.current, null, nowMs))
+      }
+    }
     const poll = () => {
       void fetchHardwareTelemetry(controller.signal)
         .then(snapshot => {
-          if (!controller.signal.aborted) {
+          if (controller.signal.aborted) return
+          const nowMs = Date.now()
+          if (hasOnlineLiveDevice(snapshot)) {
+            setLocalGatewayConnected(true)
             const prevSamplesLen = current.current.samples.length
-            const next = applyLiveHardware(current.current, snapshot, Date.now())
+            const next = applyLiveHardware(current.current, snapshot, nowMs)
             applyState(next)
-            if (isSupabaseConfigured() && next.samples.length > prevSamplesLen) {
-              const latest = next.samples[next.samples.length - 1]
-              if (latest) void saveSensorSampleToSupabase(latest)
+            if (isSupabaseConfigured()) {
+              if (next.samples.length > prevSamplesLen) {
+                const latest = next.samples[next.samples.length - 1]
+                if (latest) void saveSensorSampleToSupabase(latest)
+              }
+              void saveDeviceStatusToSupabase(snapshot)
             }
+          } else {
+            applyFallbackOrOffline(nowMs)
           }
         })
         .catch(() => {
           if (!controller.signal.aborted) {
-            applyState(applyLiveHardware(current.current, null, Date.now()))
+            applyFallbackOrOffline(Date.now())
           }
         })
     }
