@@ -54,6 +54,7 @@ export const scenarioGroups: ReadonlyArray<{ title: string; items: ReadonlyArray
   {
     title: 'Weather',
     items: [
+      { id: 'sunny', label: 'Sunny' },
       { id: 'rain', label: 'Rain Expected' },
       { id: 'weather-outage', label: 'Forecast Unavailable' },
       { id: 'weather-stale', label: 'Outdated Forecast' },

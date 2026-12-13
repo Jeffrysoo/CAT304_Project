@@ -18,22 +18,24 @@ export const demoWeather: WeatherProvider = {
       return live && live.location === state.settings.location ? live : null
     }
     if (state.weather.mode === 'unavailable') return null
-    if (live && live.location === state.settings.location && state.weather.mode !== 'rain') {
+    if (live && live.location === state.settings.location && state.weather.mode !== 'rain' && state.weather.mode !== 'sunny') {
       return state.weather.mode === 'stale' ? { ...live, updatedAt: state.weather.updatedAt } : live
     }
+    const sunny = state.weather.mode === 'sunny'
     const rainy = state.weather.mode === 'rain'
     const updatedAt = state.weather.updatedAt
     const base = Math.floor(updatedAt / HOUR) * HOUR
     const offset = [...state.settings.location].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4
-    const current = rainy ? 26 : 29 + (offset % 2)
+    const current = sunny ? 31 : rainy ? 26 : 29 + (offset % 2)
     const period = (at: number, index: number, daily: boolean): ForecastPeriod => {
+      if (sunny) return { at, condition: 'Sunny', temperature: current + [0, 1, 2, 1, 0, -1, -2][index % 7], rainChance: 5, rainfall: 0 }
       const storms = rainy ? index % 4 !== 3 : daily ? index % 4 === 2 : index === 6
       const condition: WeatherCondition = storms ? index % 3 === 0 ? 'Thunderstorms' : 'Light rain' : index % 3 === 0 ? 'Sunny' : 'Partly cloudy'
       return { at, condition, temperature: current + [0, 1, 2, 1, 0, -1, -2][index % 7], rainChance: storms ? 82 - index % 4 * 5 : 15 + index % 5 * 6, rainfall: storms ? 4.6 - index % 3 : 0 }
     }
     return {
-      at: updatedAt, updatedAt, location: state.settings.location, condition: rainy ? 'Light rain' : 'Partly cloudy',
-      temperature: current, humidity: rainy ? 87 : 72, wind: 10 + offset, rainChance: rainy ? 85 : 20, rainfall: rainy ? 5.2 : 0,
+      at: updatedAt, updatedAt, location: state.settings.location, condition: sunny ? 'Sunny' : rainy ? 'Light rain' : 'Partly cloudy',
+      temperature: current, humidity: sunny ? 58 : rainy ? 87 : 72, wind: sunny ? 8 : 10 + offset, rainChance: sunny ? 5 : rainy ? 85 : 20, rainfall: sunny ? 0 : rainy ? 5.2 : 0,
       hourly: Array.from({ length: 8 }, (_, index) => period(base + (index + 1) * HOUR, index, false)),
       daily: Array.from({ length: 7 }, (_, index) => period(base + index * DAY, index, true)),
     }

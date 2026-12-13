@@ -21,6 +21,7 @@ export type Scenario =
   | 'low'
   | 'disease'
   | 'wilting'
+  | 'sunny'
   | 'rain'
   | 'weather-outage'
   | 'weather-stale'
@@ -73,7 +74,7 @@ export interface LiveHardwareSnapshot {
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>
   samples: SensorSample[]; snapshots: Snapshot[]; analyses: AnalysisResult[]; alerts: Alert[]; records: HistoryRecord[]
-  weather: { mode: 'normal' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
+  weather: { mode: 'normal' | 'sunny' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
   liveHardware?: LiveHardwareSnapshot | null
   pump: ActuatorRun | null; dispenser: ActuatorRun | null; lastWatering: number | null; lastFertilizing: number | null
   fertilizerRuns: Record<string, number>; emergency: boolean; lastSensorTick: number; lastCameraTick: number; rainHold: boolean
