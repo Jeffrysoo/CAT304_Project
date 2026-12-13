@@ -87,7 +87,7 @@ export function Overview() {
       <div className="quick-actions">
         <Button icon={Droplets} variant="primary" onClick={() => setPending('pump')} disabled={!decision('pump').allowed} title={decision('pump').message}>Water Now</Button>
         <Button icon={Camera} onClick={() => { void captureAndAnalyze() }} disabled={!cameraOnline(state) || analyzingCapture}>Capture &amp; Analyze</Button>
-        {state.settings.demo && <Button icon={ScanLine} onClick={() => { void analyzeLatestPlant() }} disabled={!snapshot || analyzingPlant || analyzingCapture}>{analyzingPlant ? 'Analyzing…' : 'Analyze Latest Image'}</Button>}
+        <Button icon={ScanLine} onClick={() => { void analyzeLatestPlant() }} disabled={!snapshot || analyzingPlant || analyzingCapture}>{analyzingPlant ? 'Analyzing…' : 'Analyze Latest Image'}</Button>
         <ActionLink to="/history" icon={Clock3}>View History</ActionLink>
       </div>
     </Panel>
