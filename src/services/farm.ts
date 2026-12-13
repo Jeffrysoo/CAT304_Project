@@ -215,7 +215,7 @@ export function changeSettings(state: FarmState, settings: Settings, now: number
   if (!sameForecastLocation(state.settings, settings)) {
     updated = setWeather({ ...updated, weather: { ...updated.weather, live: null } }, updated.weather.mode, now)
   }
-  return settings.demo ? sensorAlerts(updated, now) : updated
+  return sensorAlerts(updated, now)
 }
 
 export function runScenario(state: FarmState, scenario: Scenario, now: number) {

@@ -33,11 +33,11 @@ export function sensorAlerts(state: FarmState, now: number) {
     } else if (status === 'stale' || status === 'invalid' || status === 'empty') {
       condition = { category: 'System', title: `${label} reading ${status === 'empty' ? 'missing' : status}`, description: 'Check the sensor connection and calibration before relying on this reading.', severity: 'warning', at: now, route: '/environment' }
     }
-    const prefix = `sensor-${id}-`
+    const prefix = `${state.settings.demo ? '' : 'live-'}sensor-${id}-`
     const key = prefix + (status === 'warning' ? low ? 'low' : 'high' : status)
     for (const alert of next.alerts) {
       if (alert.key?.startsWith(prefix) && alert.key !== key && !alert.resolved) next = resolveCondition(next, alert.key)
     }
-    return condition ? addAlert(next, { ...condition, key }) : next
+    return condition ? addAlert(next, { ...condition, key, live: !state.settings.demo }) : next
   }, state)
 }

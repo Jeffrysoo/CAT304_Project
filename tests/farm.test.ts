@@ -4,7 +4,7 @@ import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
-import { applyLiveHardware, sendEmergencyStop } from '../src/services/hardwareApi'
+import { applyLiveHardware, buildHardwareConfig, sendEmergencyStop } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, selectVisibleFarmState, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
@@ -428,10 +428,30 @@ test('applyLiveHardware updates device connections and sensor readings in Live M
   assert.equal(deviceConnection(connected, 'pump'), 'online')
   assert.equal(deviceConnection(connected, 'camera'), 'offline')
   assert.equal(getReading(connected, 'moisture', start + 2000), 38.5)
+  assert.ok(connected.alerts.some(a => a.key === 'live-device-camera' && !a.resolved && a.live))
+  assert.ok(!connected.alerts.some(a => a.key === 'live-device-controller' && !a.resolved))
 
   const disconnected = applyLiveHardware(connected, null, start + 3000)
   assert.equal(deviceConnection(disconnected, 'controller'), 'offline')
   assert.equal(deviceConnection(disconnected, 'soil'), 'offline')
+  const controllerAlert = disconnected.alerts.find(a => a.key === 'live-device-controller' && !a.resolved)
+  assert.ok(controllerAlert)
+  assert.equal(controllerAlert.severity, 'critical')
+  assert.equal(controllerAlert.live, true)
+
+  const repeatedDisconnect = applyLiveHardware(disconnected, null, start + 4000)
+  assert.equal(repeatedDisconnect.alerts.filter(a => a.key === 'live-device-controller' && !a.resolved).length, 1)
+
+  const reconnected = applyLiveHardware(repeatedDisconnect, {
+    timestamp: start + 5000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 5000 },
+    },
+    sensors: {},
+    actuators: {},
+  }, start + 5000)
+  assert.ok(reconnected.alerts.find(a => a.id === controllerAlert.id)?.resolved)
 })
 
 test('categorized demo scenarios apply expected conditions and normal restores all', () => {
@@ -507,7 +527,8 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   assert.equal(liveVisible.analyses.length, 1)
   assert.equal(liveVisible.analyses[0].id, 'ai-fresh-1')
   assert.equal(liveVisible.records.every(r => r.live === true), true)
-  assert.equal(liveVisible.alerts.length, 0)
+  assert.ok(liveVisible.alerts.every(a => a.live === true))
+  assert.ok(liveVisible.alerts.some(a => a.key === 'live-device-pump' && !a.resolved))
   assert.equal(liveVisible.lastWatering, null)
   assert.equal(liveVisible.lastFertilizing, null)
   assert.equal(liveVisible.devices.pump.lastSeen, null)
@@ -565,4 +586,122 @@ test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('Live Mode telemetry generates and resolves Environment, Low reservoir, and sensor fault alerts', () => {
+  const farm = createFarm(start)
+  const live = changeSettings(farm, { ...farm.settings, demo: false }, start + 1000)
+
+  const alerted = applyLiveHardware(live, {
+    timestamp: start + 2000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 2000 },
+      soil: { connection: 'online', last_seen: start + 2000 },
+      reservoir: { connection: 'online', last_seen: start + 2000 },
+      climate: { connection: 'online', last_seen: start + 2000 },
+    },
+    sensors: {
+      moisture: { value: 19, at: start + 2000 },
+      reservoir: { value: 12, at: start + 2000 },
+      temperature: { value: 999, at: start + 2000 },
+    },
+    actuators: {},
+  }, start + 2000)
+
+  const moistureAlert = alerted.alerts.find(a => a.key === 'live-sensor-moisture-low' && !a.resolved)
+  const reservoirAlert = alerted.alerts.find(a => a.key === 'live-sensor-reservoir-critical' && !a.resolved)
+  const tempFaultAlert = alerted.alerts.find(a => a.key === 'live-sensor-temperature-invalid' && !a.resolved)
+  assert.ok(moistureAlert && moistureAlert.category === 'Environment' && moistureAlert.severity === 'warning' && moistureAlert.live)
+  assert.ok(reservoirAlert && reservoirAlert.category === 'Low reservoir' && reservoirAlert.severity === 'critical' && reservoirAlert.live)
+  assert.ok(tempFaultAlert && tempFaultAlert.category === 'System' && tempFaultAlert.severity === 'warning' && tempFaultAlert.live)
+
+  const recovered = applyLiveHardware(alerted, {
+    timestamp: start + 3000,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: start + 3000 },
+      soil: { connection: 'online', last_seen: start + 3000 },
+      reservoir: { connection: 'online', last_seen: start + 3000 },
+      climate: { connection: 'online', last_seen: start + 3000 },
+    },
+    sensors: {
+      moisture: { value: 45, at: start + 3000 },
+      reservoir: { value: 78, at: start + 3000 },
+      temperature: { value: 28, at: start + 3000 },
+    },
+    actuators: {},
+  }, start + 3000)
+
+  assert.ok(recovered.alerts.find(a => a.id === moistureAlert.id)?.resolved)
+  assert.ok(recovered.alerts.find(a => a.id === reservoirAlert.id)?.resolved)
+  assert.ok(recovered.alerts.find(a => a.id === tempFaultAlert.id)?.resolved)
+})
+
+test('buildHardwareConfig packages weather rain decision and applyLiveHardware ingests ESP32 events once', () => {
+  const farm = createFarm(start)
+  const noWeatherCfg = buildHardwareConfig(farm)
+  assert.equal(noWeatherCfg.weather.available, false)
+  assert.equal(noWeatherCfg.weather.rain_expected, false)
+  assert.equal(noWeatherCfg.irrigation.trigger, farm.settings.irrigation.trigger)
+
+  const rainyFarm = {
+    ...farm,
+    weather: {
+      ...farm.weather,
+      live: {
+        at: start,
+        updatedAt: start,
+        location: farm.settings.location,
+        condition: 'Light rain' as const,
+        temperature: 27,
+        humidity: 88,
+        wind: 12,
+        rainChance: 75,
+        rainfall: 4.2,
+        hourly: [
+          { at: start + 3_600_000, condition: 'Light rain' as const, temperature: 27, rainChance: 80, rainfall: 2.5 },
+        ],
+        daily: Array.from({ length: 8 }, (_, idx) => ({
+          at: start + idx * DAY,
+          condition: 'Light rain' as const,
+          temperature: 28,
+          rainChance: 60 + idx,
+          rainfall: idx === 0 ? 4.2 : 1.5,
+        })),
+      },
+    },
+  }
+  const rainyCfg = buildHardwareConfig(rainyFarm)
+  assert.equal(rainyCfg.weather.available, true)
+  assert.equal(rainyCfg.weather.rain_expected, true)
+  assert.equal(rainyCfg.weather.next_3h_max_rain_chance, 80)
+  assert.equal(rainyCfg.weather.next_3h_rainfall_mm, 2.5)
+  assert.equal(rainyCfg.weather.hourly.length, 1)
+  assert.deepEqual(rainyCfg.weather.hourly[0], { at: start + 3_600_000, rain_chance: 80, rainfall_mm: 2.5 })
+  assert.equal(rainyCfg.weather.daily.length, 7)
+  assert.deepEqual(rainyCfg.weather.daily[6], { at: start + 6 * DAY, rain_chance: 66, rainfall_mm: 1.5 })
+
+  const live = changeSettings(rainyFarm, { ...rainyFarm.settings, demo: false }, start + 1000)
+  const snapshot = {
+    timestamp: start + 2000,
+    heartbeat_timeout_sec: 30,
+    devices: { controller: { connection: 'online' as const, last_seen: start + 2000 } },
+    sensors: {},
+    actuators: {},
+    events: [
+      { id: 'rain-1', type: 'rain-skip' as const, description: 'Expected rain interrupted automatic watering.', at: start + 2000 },
+      { id: 'fert-1', type: 'fertilizer' as const, value: 12, status: 'Completed', description: 'Scheduled weekly dose dispensed.', at: start + 2500 },
+    ],
+  }
+
+  const withEvents = applyLiveHardware(live, snapshot, start + 2500)
+  assert.ok(withEvents.records.some(r => r.id === 'hw-event-rain-1' && r.live === true))
+  assert.ok(withEvents.records.some(r => r.id === 'hw-event-fert-1' && r.value === 12 && r.live === true))
+  assert.ok(withEvents.alerts.some(a => a.key === 'hw-event-rain-1' && a.category === 'Irrigation' && a.live === true))
+  assert.ok(withEvents.alerts.some(a => a.key === 'hw-event-fert-1' && a.category === 'Fertilization' && a.live === true))
+
+  const polledAgain = applyLiveHardware(withEvents, snapshot, start + 5000)
+  assert.equal(polledAgain.records.filter(r => r.id === 'hw-event-rain-1').length, 1)
+  assert.equal(polledAgain.alerts.filter(a => a.key === 'hw-event-rain-1').length, 1)
 })

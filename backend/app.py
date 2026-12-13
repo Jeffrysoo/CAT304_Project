@@ -80,7 +80,20 @@ hardware: dict = {
     "commands": [],
     "camera_snapshot": None,
     "emergency": False,
+    "config": None,
+    "config_updated_at": None,
+    "events": [],
 }
+
+
+class HardwareEvent(BaseModel):
+    id: str
+    type: Literal["rain-skip", "watering", "water", "fertilizer"]
+    value: str | float | None = None
+    status: str = "Completed"
+    title: str | None = None
+    description: str
+    at: int | None = None
 
 
 class TelemetryPayload(BaseModel):
@@ -88,6 +101,16 @@ class TelemetryPayload(BaseModel):
     devices_online: list[str] = Field(default_factory=list)
     sensors: dict[str, float | None] = Field(default_factory=dict)
     actuators: dict[str, str] = Field(default_factory=dict)
+    events: list[HardwareEvent] = Field(default_factory=list)
+
+
+class ConfigPayload(BaseModel):
+    irrigation: dict
+    fertilizer: dict
+    thresholds: dict = Field(default_factory=dict)
+    weather: dict | None = None
+    camera_interval: int | None = None
+    reading_interval: int | None = None
 
 
 class CommandRequest(BaseModel):
@@ -376,10 +399,41 @@ def post_telemetry(payload: TelemetryPayload):
             hardware["actuators"][actuator_id] = {"status": status, "at": now_ms}
             last_seen[actuator_id] = now_ms
 
+    seen_event_ids = {evt["id"] for evt in hardware["events"]}
+    for event in payload.events:
+        if event.id in seen_event_ids:
+            continue
+        seen_event_ids.add(event.id)
+        item = event.model_dump()
+        item["at"] = item["at"] or now_ms
+        hardware["events"].append(item)
+    if len(hardware["events"]) > 100:
+        hardware["events"] = hardware["events"][-100:]
+
     return {
         "status": "ok",
         "timestamp": now_ms,
         "pending_commands": len(hardware["commands"]),
+        "config_updated_at": hardware["config_updated_at"],
+    }
+
+
+@app.post("/config")
+def post_config(payload: ConfigPayload):
+    now_ms = int(time.time() * 1000)
+    hardware["config"] = payload.model_dump()
+    hardware["config_updated_at"] = now_ms
+    return {"status": "ok", "updated_at": now_ms}
+
+
+@app.get("/config")
+def get_config():
+    now_ms = int(time.time() * 1000)
+    return {
+        "server_time_ms": now_ms,
+        "updated_at": hardware["config_updated_at"],
+        "emergency": hardware["emergency"],
+        "config": hardware["config"],
     }
 
 
@@ -407,9 +461,11 @@ def get_telemetry():
         "timestamp": now_ms,
         "heartbeat_timeout_sec": HEARTBEAT_TIMEOUT_SEC,
         "emergency": hardware["emergency"],
+        "config_updated_at": hardware["config_updated_at"],
         "devices": devices,
         "sensors": hardware["sensors"],
         "actuators": hardware["actuators"],
+        "events": hardware["events"],
     }
 
 

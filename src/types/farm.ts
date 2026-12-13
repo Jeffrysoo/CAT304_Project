@@ -53,12 +53,22 @@ export interface Settings {
 }
 export interface AutomationCommand { actuator: 'pump' | 'dispenser'; action: 'start' | 'stop'; source: 'manual' | 'automatic'; requestedAt: number }
 export interface ActuatorRun { startedAt: number; endsAt: number; updatedAt: number; source: AutomationCommand['source']; amount: number; scheduleId?: string; dosage?: number }
+export interface LiveHardwareEvent {
+  id: string
+  type: 'rain-skip' | 'watering' | 'water' | 'fertilizer'
+  value?: string | number | null
+  status?: string
+  title?: string | null
+  description: string
+  at: number
+}
 export interface LiveHardwareSnapshot {
   timestamp: number
   heartbeat_timeout_sec: number
   devices: Partial<Record<DeviceId, { connection: 'online' | 'offline'; last_seen: number | null }>>
   sensors: Partial<Record<SensorId, { value: number | null; at: number }>>
   actuators: Partial<Record<'pump' | 'dispenser', { status: string; at: number }>>
+  events?: LiveHardwareEvent[]
 }
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>

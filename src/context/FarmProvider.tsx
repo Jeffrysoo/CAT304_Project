@@ -3,7 +3,7 @@ import { analyze, applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
-import { applyLiveHardware, fetchHardwareTelemetry } from '../services/hardwareApi'
+import { applyLiveHardware, fetchHardwareTelemetry, syncHardwareConfig } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
 import {
   isSupabaseConfigured,
@@ -215,6 +215,14 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   useEffect(() => {
     setPersistenceError(!provider.settings.save(state))
   }, [state, provider])
+
+  useEffect(() => {
+    if (state.settings.demo) return
+    const timer = window.setTimeout(() => {
+      void syncHardwareConfig(current.current)
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [state.settings, state.weather.live])
 
   useEffect(() => {
     if (!isSupabaseConfigured() || !hydratedRef.current) return
