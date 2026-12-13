@@ -15,6 +15,16 @@ export function resolveCondition(state: FarmState, key: string) {
   return { ...state, alerts: state.alerts.map(alert => alert.key === key ? { ...alert, resolved: true } : alert) }
 }
 
+export function mergeAlert(existing: Alert | undefined, incoming: Alert): Alert {
+  if (!existing) return incoming
+  return {
+    ...incoming,
+    read: existing.read || incoming.read,
+    acknowledged: existing.acknowledged || incoming.acknowledged,
+    resolved: Boolean(existing.resolved || incoming.resolved),
+  }
+}
+
 export function sensorAlerts(
   state: FarmState,
   now: number,

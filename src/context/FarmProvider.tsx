@@ -14,18 +14,8 @@ import {
   syncHardwareConfig,
 } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
-import {
-  isSupabaseConfigured,
-  loadSupabaseHydration,
-  markRemoteCommandDispatched,
-  saveActivityRecordsToSupabase,
-  saveAnalysesToSupabase,
-  saveAlertsToSupabase,
-  saveDeviceStatusToSupabase,
-  saveFarmSettingsToSupabase,
-  subscribeToSupabaseRealtime,
-  uploadSnapshotToSupabase,
-} from '../services/supabase'
+import { isSupabaseConfigured, loadSupabaseHydration, markRemoteCommandDispatched, saveActivityRecordsToSupabase, saveAnalysesToSupabase, saveAlertsToSupabase, saveDeviceStatusToSupabase, saveFarmSettingsToSupabase, subscribeToSupabaseRealtime, uploadSnapshotToSupabase } from '../services/supabase'
+import { mergeAlert } from '../services/notifications'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
 import type { FarmState, LiveHardwareSnapshot, Outcome, Snapshot } from '../types/farm'
@@ -127,7 +117,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         }
         const analyses = mergeById(hydrated.analyses, prev.analyses, 150).sort((a, b) => b.at - a.at)
         const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
-        const alerts = mergeById(hydrated.alerts, prev.alerts, 100).sort((a, b) => b.at - a.at)
+        const alertMap = new Map(prev.alerts.map(item => [item.id, item]))
+        for (const item of hydrated.alerts) alertMap.set(item.id, mergeAlert(alertMap.get(item.id), item))
+        const alerts = [...alertMap.values()].sort((a, b) => b.at - a.at).slice(0, 100)
         const records = mergeById(hydrated.records, prev.records, 400).sort((a, b) => b.at - a.at)
 
         for (const item of analyses) syncedAnalysisIds.current.add(item.id)
@@ -190,9 +182,11 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           applyState({ ...prev, snapshots: upsertById(prev.snapshots, item, 24) })
         },
         onAlert: item => {
-          syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
           const prev = current.current
-          applyState({ ...prev, alerts: upsertById(prev.alerts, item, 100) })
+          const existing = prev.alerts.find(a => a.id === item.id)
+          const merged = mergeAlert(existing, item)
+          syncedAlertState.current.set(merged.id, `${merged.read}|${merged.acknowledged}|${Boolean(merged.resolved)}`)
+          applyState({ ...prev, alerts: upsertById(prev.alerts, merged, 100) })
         },
         onRecord: item => {
           syncedRecordIds.current.add(item.id)

@@ -10,6 +10,7 @@ import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, s
 import { makeCsv } from '../src/services/history'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
+import { mergeAlert } from '../src/services/notifications'
 import { displayedSensorReading, getReading, sensorStatus, withSensorHistoryFallback } from '../src/services/sensors'
 import { demoWeather } from '../src/services/weather'
 import { fetchLiveForecast, searchWeatherLocations, wmoToCondition } from '../src/services/weatherApi'
@@ -839,4 +840,17 @@ test('snapshotFromSensorSample updates live reading displays without duplicating
   assert.equal(getReading(updated, 'temperature', start + 2500), 29.1)
   assert.equal(getReading(updated, 'humidity', start + 2500), 64)
   assert.equal(updated.samples.length, 1)
+})
+
+test('mergeAlert preserves monotonic read, acknowledged, and resolved flags against stale updates', () => {
+  const existing = {
+    id: 'alert-1', category: 'Environment' as const, title: 'Soil moisture low',
+    description: '19%', severity: 'warning' as const, at: start, read: true, acknowledged: true, resolved: false, route: '/environment', live: true,
+  }
+  const staleIncoming = { ...existing, read: false, acknowledged: false, resolved: true }
+  const merged = mergeAlert(existing, staleIncoming)
+  assert.equal(merged.read, true)
+  assert.equal(merged.acknowledged, true)
+  assert.equal(merged.resolved, true)
+  assert.deepEqual(mergeAlert(undefined, staleIncoming), staleIncoming)
 })
