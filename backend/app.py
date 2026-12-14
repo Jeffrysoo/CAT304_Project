@@ -31,7 +31,7 @@ APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
 
 MODEL_PATH = Path(
-    os.getenv("MODEL_PATH", DEFAULT_MODEL_DIR / "harvestguard_mobilenetv2_field.keras")
+    os.getenv("MODEL_PATH", DEFAULT_MODEL_DIR / "harvestguard_mobilenetv2_v83.keras")
 )
 CLASS_NAMES_PATH = Path(
     os.getenv("CLASS_NAMES_PATH", DEFAULT_MODEL_DIR / "class_names.json")
@@ -373,7 +373,12 @@ def predict(
     t0 = time.perf_counter()
     # 2x Test-Time Augmentation (original + horizontal flip) to stabilize field predictions.
     batch = np.concatenate([tensor, tensor[:, :, ::-1, :]], axis=0)
-    probs = state["model"].predict(batch, verbose=0).mean(axis=0)
+    raw_probs = state["model"].predict(batch, verbose=0)
+    temperature = float(state.get("config", {}).get("temperature", 1.0) or 1.0)
+    if temperature > 0.0 and temperature != 1.0:
+        scaled = np.power(np.clip(raw_probs, 1e-12, 1.0), 1.0 / temperature)
+        raw_probs = scaled / scaled.sum(axis=1, keepdims=True)
+    probs = raw_probs.mean(axis=0)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
     labels = state["labels"]

@@ -1,6 +1,6 @@
 # HarvestGuard Plant Disease AI Backend
 
-FastAPI inference service for the trained field MobileNetV2 plant disease model (`harvestguard_mobilenetv2_field.keras`, trained on PlantVillage + PlantDoc across `38` classes and `14` crops) and wilting/freshness detection (`wilting_mobilenetv2.keras`).
+FastAPI inference service for the trained MobileNetV2 plant disease model (`harvestguard_mobilenetv2_v83.keras`, v8.3 trained across `38` classes and `14` crops) and wilting/freshness detection (`wilting_mobilenetv2.keras`).
 
 > **Tip:** From the project root (`CAT304_Project`), you can run `npm start` to automatically set up `backend/.venv`, start both the frontend and backend together, and stop everything with `Ctrl+C`.
 
