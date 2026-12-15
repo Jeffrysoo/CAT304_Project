@@ -18,8 +18,11 @@ export const since = (at: number | null, now: number) => {
   if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`
   return dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
-export const rangeStart = (range: TimeRange, now: number) => now - (ranges.find(item => item.value === range)?.span ?? DAY)
-export const axisTime = (at: number, range: TimeRange) => range === 'week' || range === 'month'
+export const rangeStart = (range: TimeRange, now: number) => {
+  const span = ranges.find(item => item.value === range)?.span
+  return span === null ? 0 : now - (span ?? DAY)
+}
+export const axisTime = (at: number, range: TimeRange) => range === 'week' || range === 'month' || range === 'all'
   ? dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric' })
   : timeText(at)
 export const sensorValue = (id: SensorId, value: number, units: Settings['units']) => id === 'temperature' && units === 'imperial' ? value * 1.8 + 32 : value

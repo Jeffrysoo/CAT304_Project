@@ -76,6 +76,7 @@ export const ranges = [
   { value: 'day', label: 'Last 24 hours', span: DAY },
   { value: 'week', label: 'Last 7 days', span: 7 * DAY },
   { value: 'month', label: 'Last 30 days', span: 30 * DAY },
+  { value: 'all', label: 'All time', span: null },
 ] as const
 
 export type TimeRange = typeof ranges[number]['value']

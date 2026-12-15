@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
-import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, StatusBadge } from '../components/kit'
+import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, RangeSelect, StatusBadge } from '../components/kit'
+import type { TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
 import { checkDiseaseApiHealth, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
-import { dateText, numberText } from '../utils/format'
+import { dateText, numberText, rangeStart } from '../utils/format'
 
 function Result({ result, analyzing = false, analyzingLabel }: { result?: AnalysisResult; analyzing?: boolean; analyzingLabel?: string }) {
   const content = !result ? (
@@ -220,11 +221,13 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
 }
 
 export function PlantHealth() {
-  const { state, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
+  const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
   const [analysisFilter, setAnalysisFilter] = useState<'all' | 'live' | 'demo'>('all')
+  const [freshnessRange, setFreshnessRange] = useState<TimeRange>('all')
+  const [diseaseRange, setDiseaseRange] = useState<TimeRange>('all')
   useEffect(() => {
     const controller = new AbortController()
     void checkDiseaseApiHealth(controller.signal).then(health => {
@@ -239,6 +242,14 @@ export function PlantHealth() {
     : state.analyses.filter(result => (analysisFilter === 'live' ? result.live === true : !result.live))
   const freshness = visibleAnalyses.filter(result => result.kind === 'freshness')
   const disease = visibleAnalyses.filter(result => result.kind === 'disease')
+  const freshnessPoints = [...freshness]
+    .filter(result => result.at >= rangeStart(freshnessRange, now) && result.at <= now)
+    .reverse()
+    .map(result => ({ at: result.at, value: result.score }))
+  const diseasePoints = [...disease]
+    .filter(result => result.at >= rangeStart(diseaseRange, now) && result.at <= now)
+    .reverse()
+    .map(result => ({ at: result.at, value: result.score }))
   const saveInterval = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const interval = Number(new FormData(event.currentTarget).get('interval'))
@@ -286,18 +297,18 @@ export function PlantHealth() {
       </div>
     )}
     <div className="grid-two section-block health-panels">
-      <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
+      <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores" action={<RangeSelect value={freshnessRange} onChange={setFreshnessRange} />}>
         <Result result={freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
-        <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
+        <TrendChart data={freshnessPoints} label="Freshness score" range={freshnessRange} unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory key={`freshness-${analysisFilter}`} results={freshness.slice(1)} />
       </Panel>
       <Panel
         title="Disease Monitoring"
         subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Offline mode · Start local FastAPI server for live AI predictions'}
-        action={<StatusBadge tone={apiHealth.ok ? 'normal' : 'unavailable'}>{apiHealth.ok ? 'Online' : 'Offline'}</StatusBadge>}
+        action={<RangeSelect value={diseaseRange} onChange={setDiseaseRange} />}
       >
         <Result result={disease[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
-        <TrendChart data={[...disease].reverse().map(result => ({ at: result.at, value: result.score }))} label="Disease confidence" range="week" unit="%" height={175} />
+        <TrendChart data={diseasePoints} label="Disease confidence" range={diseaseRange} unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory key={`disease-${analysisFilter}`} results={disease.slice(1)} />
       </Panel>
     </div>

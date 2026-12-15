@@ -18,13 +18,15 @@ type ChartType = typeof chartTypes[number]
 
 function resourcePoints(records: HistoryRecord[], type: ChartType, from: number, to: number): ChartPoint[] {
   if (type === 'freshness') return records.filter(row => row.type === 'freshness' && typeof row.value === 'number').map(row => ({ at: row.at, value: Number(row.value) })).sort((a, b) => a.at - b.at)
-  const step = to - from > 2 * DAY ? DAY : HOUR
+  const matching = records.filter(row => row.type === type)
+  if (matching.length === 0 && to - from > 31 * DAY) return []
+  const startAt = to - from > 31 * DAY ? Math.min(...matching.map(row => row.at)) : from
+  const step = to - startAt > 2 * DAY ? DAY : HOUR
   const timezoneOffset = 8 * HOUR
   const bucketFor = (at: number) => Math.floor((at + timezoneOffset) / step) * step - timezoneOffset
   const buckets = new Map<number, number>()
-  for (let at = bucketFor(from); at <= to; at += step) buckets.set(at, 0)
-  for (const row of records) {
-    if (row.type !== type) continue
+  for (let at = bucketFor(startAt); at <= to; at += step) buckets.set(at, 0)
+  for (const row of matching) {
     const value = type === 'watering' ? row.value === 'Started' ? 1 : 0 : typeof row.value === 'number' ? row.value : 0
     const bucket = bucketFor(row.at)
     buckets.set(bucket, (buckets.get(bucket) ?? 0) + value)
@@ -40,10 +42,14 @@ export function History() {
   const [chartType, setChartType] = useState<ChartType>('moisture')
   const [filter, setFilter] = useState<RecordType | 'all'>('all')
   const [page, setPage] = useState(0)
-  const from = startDate ? fromLocalDateTime(startDate + 'T00:00') : rangeStart(range, now)
+  const earliestAt = useMemo(() => {
+    const timestamps = [...state.samples.map(sample => sample.at), ...state.records.map(row => row.at)]
+    return timestamps.length ? Math.min(...timestamps) : now - DAY
+  }, [now, state.records, state.samples])
+  const from = startDate ? fromLocalDateTime(startDate + 'T00:00') : range === 'all' ? earliestAt : rangeStart(range, now)
   const to = endDate ? Math.min(now, fromLocalDateTime(endDate + 'T23:59') + 59_999) : now
   const chartRange = to - from > 7 * DAY ? 'month' : to - from > DAY ? 'week' : range
-  const valid = Number.isFinite(from) && Number.isFinite(to) && from <= to && to - from <= 32 * DAY
+  const valid = Number.isFinite(from) && Number.isFinite(to) && from <= to
   const isSensor = sensorIds.includes(chartType as SensorId)
   const units = state.settings.units
   const activeSamples = useMemo(() => valid ? state.samples.filter(sample => sample.at >= from && sample.at <= to) : [], [from, to, state.samples, valid])
@@ -70,10 +76,10 @@ export function History() {
     <Panel title="Historical Analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
       <div className="filter-line form-grid">
         <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
-        <DateField label="From date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={startDate} onChange={setStartDate} />
-        <DateField label="Through date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={endDate} onChange={setEndDate} />
+        <DateField label="From date" max={localDay(now)} value={startDate} onChange={setStartDate} />
+        <DateField label="Through date" max={localDay(now)} value={endDate} onChange={setEndDate} />
       </div>
-      {!valid && <p className="notice notice--warning" role="alert">Choose a start date before the end date within the available 30-day history.</p>}
+      {!valid && <p className="notice notice--warning" role="alert">Choose a start date on or before the end date.</p>}
       {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
     </Panel>
     <Panel title="Historical Records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
