@@ -66,8 +66,8 @@ function extractPastedImage(clipboardData: DataTransfer | null): File | null {
   return new File([raw], `pasted-image.${ext}`, { type: raw.type })
 }
 
-function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean) => void }) {
-  const { state, change, provider, apiHealth, setApiHealth } = useFarm()
+function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBusy: (next: boolean) => void; onPreviewResults: (results: AnalysisResult[] | null) => void }) {
+  const { state, change, notify, provider, apiHealth, setApiHealth } = useFarm()
   const [upload, setUpload] = useState<UploadItem | null>(null)
   const [pendingPaste, setPendingPaste] = useState<UploadItem | null>(null)
   const [error, setError] = useState('')
@@ -174,12 +174,14 @@ function ImageUpload({ busy, setBusy }: { busy: boolean; setBusy: (next: boolean
     try {
       const results = await predictImageWithApi(upload.file, upload.input.source, Date.now())
       setApiHealth({ ...apiHealth, ok: true })
-      const message = asLive
-        ? 'AI analysis saved as live data.'
-        : state.settings.demo
-          ? 'AI test analysis complete (demo data).'
-          : 'Test AI analysis complete. Switch to Demo Mode to view or use Analyze as Live Data.'
-      change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', asLive), message)
+      if (!asLive && !state.settings.demo) {
+        onPreviewResults(results.map(item => ({ ...item, source: `${item.source} · Preview only (not saved as live data)` })))
+        notify('AI preview complete (not saved as live data).')
+      } else {
+        onPreviewResults(null)
+        const message = asLive ? 'AI analysis saved as live data.' : 'AI test analysis complete (demo data).'
+        change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', asLive), message)
+      }
     } catch {
       setApiHealth({ ok: false })
       if (asLive) {
@@ -228,6 +230,17 @@ export function PlantHealth() {
   const [analysisFilter, setAnalysisFilter] = useState<'all' | 'live' | 'demo'>('all')
   const [freshnessRange, setFreshnessRange] = useState<TimeRange>('all')
   const [diseaseRange, setDiseaseRange] = useState<TimeRange>('all')
+  const [previewResults, setPreviewResults] = useState<{ freshness?: AnalysisResult; disease?: AnalysisResult } | null>(null)
+  const handlePreviewResults = (results: AnalysisResult[] | null) => {
+    if (!results) {
+      setPreviewResults(null)
+      return
+    }
+    setPreviewResults({
+      freshness: results.find(item => item.kind === 'freshness'),
+      disease: results.find(item => item.kind === 'disease'),
+    })
+  }
   useEffect(() => {
     const controller = new AbortController()
     void checkDiseaseApiHealth(controller.signal).then(health => {
@@ -240,6 +253,8 @@ export function PlantHealth() {
   const visibleAnalyses = !state.settings.demo || analysisFilter === 'all'
     ? state.analyses
     : state.analyses.filter(result => (analysisFilter === 'live' ? result.live === true : !result.live))
+  const activeFreshnessPreview = !state.settings.demo ? previewResults?.freshness : undefined
+  const activeDiseasePreview = !state.settings.demo ? previewResults?.disease : undefined
   const freshness = visibleAnalyses.filter(result => result.kind === 'freshness')
   const disease = visibleAnalyses.filter(result => result.kind === 'disease')
   const freshnessPoints = [...freshness]
@@ -257,6 +272,7 @@ export function PlantHealth() {
   }
   const analyzeSelectedSnapshot = async () => {
     if (!snapshot || busy || analyzingSelected || analyzingCapture) return
+    setPreviewResults(null)
     setAnalyzingSelected(true)
     try {
       const results = await predictSnapshotWithApi(snapshot, Date.now())
@@ -276,7 +292,7 @@ export function PlantHealth() {
         <CameraPreview snapshot={snapshot} online={online} />
         <div className="camera-controls">
           {!online && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
-          <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setSelectedId(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button></div>
+          <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setSelectedId(null); setPreviewResults(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button></div>
           <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save Interval</Button></form>
           <h3 className="subheading">Image Gallery</h3>
           {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
@@ -287,7 +303,7 @@ export function PlantHealth() {
       </div>
     </Panel>
     <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check leaf freshness and disease" className="section-block">
-      <ImageUpload busy={busy} setBusy={setBusy} />
+      <ImageUpload busy={busy} setBusy={setBusy} onPreviewResults={handlePreviewResults} />
     </Panel>
     {state.settings.demo && (
       <div className="filter-tabs section-block" role="group" aria-label="Filter monitoring results">
@@ -298,18 +314,18 @@ export function PlantHealth() {
     )}
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores" action={<RangeSelect value={freshnessRange} onChange={setFreshnessRange} />}>
-        <Result result={freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
+        <Result result={activeFreshnessPreview ?? freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
         <TrendChart data={freshnessPoints} label="Freshness score" range={freshnessRange} unit="%" height={175} />
-        <h3 className="subheading">Previous Results</h3><ResultHistory key={`freshness-${analysisFilter}`} results={freshness.slice(1)} />
+        <h3 className="subheading">Previous Results</h3><ResultHistory key={`freshness-${analysisFilter}`} results={activeFreshnessPreview ? freshness : freshness.slice(1)} />
       </Panel>
       <Panel
         title="Disease Monitoring"
         subtitle={apiHealth.ok ? `Connected · ${apiHealth.modelName ?? 'MobileNetV2'} (${apiHealth.classes ?? 38} classes)` : 'Offline mode · Start local FastAPI server for live AI predictions'}
         action={<RangeSelect value={diseaseRange} onChange={setDiseaseRange} />}
       >
-        <Result result={disease[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
+        <Result result={activeDiseasePreview ?? disease[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
         <TrendChart data={diseasePoints} label="Disease confidence" range={diseaseRange} unit="%" height={175} />
-        <h3 className="subheading">Previous Results</h3><ResultHistory key={`disease-${analysisFilter}`} results={disease.slice(1)} />
+        <h3 className="subheading">Previous Results</h3><ResultHistory key={`disease-${analysisFilter}`} results={activeDiseasePreview ? disease : disease.slice(1)} />
       </Panel>
     </div>
   </>
