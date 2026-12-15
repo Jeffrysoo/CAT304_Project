@@ -316,6 +316,21 @@ function syncLiveDeviceAlerts(prevState: FarmState, nextState: FarmState, now: n
   return next
 }
 
+export function mergeDeviceLastSeen(devices: FarmState['devices'], snapshot: LiveHardwareSnapshot | null): FarmState['devices'] {
+  const devicesMap = snapshot?.devices
+  if (!devicesMap) return devices
+  let changed = false
+  const next = { ...devices }
+  for (const id of deviceIds) {
+    const seen = devicesMap[id]?.last_seen
+    if (typeof seen === 'number' && seen > (next[id].liveLastSeen ?? 0)) {
+      next[id] = { ...next[id], lastSeen: seen, liveLastSeen: seen }
+      changed = true
+    }
+  }
+  return changed ? next : devices
+}
+
 export function applyLiveHardware(
   state: FarmState,
   snapshot: LiveHardwareSnapshot | null,
@@ -342,13 +357,7 @@ export function applyLiveHardware(
     actuators: snapshot.actuators ?? {},
   }
 
-  const devices = { ...state.devices }
-  for (const id of deviceIds) {
-    const seen = devicesMap[id]?.last_seen
-    if (typeof seen === 'number') {
-      devices[id] = { ...devices[id], lastSeen: seen }
-    }
-  }
+  const devices = mergeDeviceLastSeen(state.devices, normalizedSnapshot)
 
   const sensors = { ...state.sensors }
   let sensorUpdated = false

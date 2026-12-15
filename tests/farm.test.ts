@@ -905,3 +905,27 @@ test('applyLiveHardware with generateAlerts=false updates device status without 
   assert.equal(deviceConnection(cleared, 'soil'), 'offline')
   assert.ok(!cleared.alerts.some(a => a.key?.startsWith('live-device-')))
 })
+
+test('selectVisibleFarmState preserves actual live lastSeen when devices go offline', () => {
+  const base = createFarm(start)
+  const live = changeSettings(base, { ...base.settings, demo: false }, start + 1000)
+  const seenAt = start + 2500
+  const connected = applyLiveHardware(live, {
+    timestamp: seenAt,
+    heartbeat_timeout_sec: 30,
+    devices: {
+      controller: { connection: 'online', last_seen: seenAt },
+      soil: { connection: 'online', last_seen: seenAt },
+    },
+    sensors: { moisture: { value: 42, at: seenAt } },
+    actuators: {},
+  }, seenAt)
+
+  const disconnected = applyLiveHardware(connected, null, seenAt + 40_000)
+  const visible = selectVisibleFarmState(disconnected)
+  assert.equal(deviceConnection(visible, 'controller'), 'offline')
+  assert.equal(deviceConnection(visible, 'soil'), 'offline')
+  assert.equal(visible.devices.controller.lastSeen, seenAt)
+  assert.equal(visible.devices.soil.lastSeen, seenAt)
+  assert.equal(visible.devices.pump.lastSeen, null)
+})

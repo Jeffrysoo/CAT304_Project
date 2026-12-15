@@ -262,7 +262,7 @@ export function selectVisibleFarmState(state: FarmState): FarmState {
   const devices = Object.fromEntries(
     deviceIds.map(id => [
       id,
-      { ...state.devices[id], lastSeen: state.liveHardware?.devices?.[id]?.last_seen ?? null },
+      { ...state.devices[id], lastSeen: state.liveHardware?.devices?.[id]?.last_seen ?? state.devices[id].liveLastSeen ?? null },
     ]),
   ) as FarmState['devices']
   const sensors = Object.fromEntries(

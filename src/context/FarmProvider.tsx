@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { SENSORS } from '../data/farm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
@@ -10,6 +11,7 @@ import {
   hasOnlineLiveDevice,
   isFreshLiveSnapshot,
   isLocalGatewayConnected,
+  mergeDeviceLastSeen,
   setLocalGatewayConnected,
   syncHardwareConfig,
 } from '../services/hardwareApi'
@@ -18,7 +20,7 @@ import { isSupabaseConfigured, loadSupabaseHydration, markRemoteCommandDispatche
 import { mergeAlert } from '../services/notifications'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
-import type { FarmState, LiveHardwareSnapshot, Outcome, Snapshot } from '../types/farm'
+import { sensorIds, type FarmState, type LiveHardwareSnapshot, type Outcome, type Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
 import { mergeSensorSamples, useCloudSensors } from '../hooks/useCloudSensors'
 
@@ -135,6 +137,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         let nextState: FarmState = {
           ...prev,
           settings: nextSettings,
+          devices: mergeDeviceLastSeen(prev.devices, hydratedRemote),
           analyses,
           snapshots,
           alerts,
@@ -273,6 +276,10 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
               void saveDeviceStatusToSupabase(snapshot)
             }
           } else {
+            const mergedDevices = mergeDeviceLastSeen(current.current.devices, snapshot)
+            if (mergedDevices !== current.current.devices) {
+              applyState({ ...current.current, devices: mergedDevices })
+            }
             applyFallbackOrOffline(nowMs)
           }
         })
@@ -396,9 +403,29 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   }, [applyState, commit, notify, provider.camera])
   const visibleState = useMemo(() => {
     const visible = selectVisibleFarmState(state)
-    if (cloudSensors.samples.length === 0) return visible
-    return { ...visible, samples: mergeSensorSamples(visible.samples, cloudSensors.samples) }
-  }, [state, cloudSensors.samples])
+    let next = cloudSensors.samples.length === 0 ? visible : { ...visible, samples: mergeSensorSamples(visible.samples, cloudSensors.samples) }
+    if (!next.settings.demo) {
+      let devicesChanged = false
+      const devices = { ...next.devices }
+      let maxSensorAt = 0
+      for (const id of sensorIds) {
+        const at = cloudSensors.latest[id]?.at
+        if (typeof at !== 'number') continue
+        if (at > maxSensorAt) maxSensorAt = at
+        const devId = SENSORS[id].device
+        if (at > (devices[devId].lastSeen ?? 0)) {
+          devices[devId] = { ...devices[devId], lastSeen: at }
+          devicesChanged = true
+        }
+      }
+      if (maxSensorAt > (devices.controller.lastSeen ?? 0)) {
+        devices.controller = { ...devices.controller, lastSeen: maxSensorAt }
+        devicesChanged = true
+      }
+      if (devicesChanged) next = { ...next, devices }
+    }
+    return next
+  }, [state, cloudSensors.samples, cloudSensors.latest])
   return <FarmContext.Provider value={{
     state: visibleState, cloudSensors, now, provider, feedback, apiHealth, setApiHealth,
     analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,

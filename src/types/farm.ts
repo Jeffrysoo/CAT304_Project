@@ -33,7 +33,7 @@ export interface Threshold { min: number; max: number }
 export interface SensorDefinition extends Threshold { label: string; unit: string; initial: number; device: DeviceId; color: string; limit: number; floor: number; step: number }
 export interface SensorReading { value: number | null; at: number | null; quality: Quality; manual: boolean }
 export interface SensorSample { at: number; values: Partial<Record<SensorId, number>>; live?: boolean }
-export interface Device { connection: Connection; lastSeen: number | null; label: string }
+export interface Device { connection: Connection; lastSeen: number | null; liveLastSeen?: number | null; label: string }
 export interface Snapshot { id: string; at: number; image: number; imageUrl?: string; filename?: string; live?: boolean }
 export interface AnalysisResult { id: string; kind: 'freshness' | 'disease'; label: string; score: number | null; at: number; source: string; explanation: string; attention: boolean; live?: boolean }
 export interface AnalysisInput { source: string; width: number; height: number; bytes: number }
