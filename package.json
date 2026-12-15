@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/start.mjs",
+    "start:lan": "node scripts/start.mjs --lan",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

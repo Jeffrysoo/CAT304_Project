@@ -44,7 +44,9 @@ function prefixStream(stream, label, target) {
   })
 }
 
-const backendArgs = ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', '8000']
+// --lan lets a physical ESP32 on the same network reach FastAPI. The default stays private to this PC.
+const backendHost = process.argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1'
+const backendArgs = ['-m', 'uvicorn', 'app:app', '--host', backendHost, '--port', '8000']
 if (existsSync(join(backendDir, '.env.local'))) backendArgs.push('--env-file', '.env.local')
 
 const backend = spawn(venvPython, backendArgs, {

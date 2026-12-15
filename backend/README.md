@@ -61,7 +61,7 @@ The existing nullable `temperature` and `humidity` columns store DHT11 readings.
    .\backend\.venv\Scripts\python.exe -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000 --env-file backend/.env.local
    ```
 
-   `npm start` also loads `backend/.env.local`. It binds FastAPI to loopback for local development, so use the manual LAN command above for a physical ESP32. Start the frontend separately with `npm.cmd run dev`.
+   `npm start` also loads `backend/.env.local`. It binds FastAPI to loopback for local development. For a physical ESP32, run `npm run start:lan` instead: it starts the frontend and binds FastAPI to `0.0.0.0` so the ESP32 can reach it. If you use the manual command above, start the frontend separately with `npm.cmd run dev`.
 
 If Supabase is unavailable, FastAPI continues serving live telemetry and retries queued snapshots on the next save interval. The queue keeps up to 1,440 snapshots in memory and is cleared on process restart. A save slot without any new, fresh sensor values is skipped.
 
