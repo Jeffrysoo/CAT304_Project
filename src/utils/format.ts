@@ -6,7 +6,7 @@ export const clamp = (value: number, low: number, high: number) => Math.min(high
 export const numberText = (value: number, digits = 1) => new Intl.NumberFormat('en-MY', { maximumFractionDigits: digits }).format(value)
 export const dateText = (
   at: number | null,
-  options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+  options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true },
 ) =>
   at === null ? '—' : new Intl.DateTimeFormat('en-GB', { ...options, timeZone: options.timeZone ?? TIMEZONE }).format(at)
 export const timeText = (at: number | null) => dateText(at, { hour: 'numeric', minute: '2-digit', hour12: true })
