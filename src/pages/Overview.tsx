@@ -39,7 +39,6 @@ export function Overview() {
   const watering = actuatorState(state, 'pump')
   const recentRecords = state.records.filter(row => row.type !== 'water' && row.type !== 'freshness').slice(0, 4)
   const water = state.records.filter(row => row.type === 'water' && typeof row.value === 'number').reduce((sum, row) => sum + Number(row.value), 0)
-  const fertilizer = state.records.filter(row => row.type === 'fertilizer' && typeof row.value === 'number').reduce((sum, row) => sum + Number(row.value), 0)
   const sessions = state.records.filter(row => row.type === 'watering' && row.value === 'Started').length
   const skips = state.records.filter(row => row.type === 'rain-skip').length
   const warnings = state.alerts.filter(alert => alert.category === 'Disease' || alert.category === 'Freshness').length
@@ -93,7 +92,7 @@ export function Overview() {
       </div>
     </Panel>
     <div className="grid-two section-block"><PlantHealthCard state={state} /><WeatherCard state={state} now={now} />
-      <Panel title="Automation" subtitle="Irrigation and fertilizer controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Offline' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
+      <Panel title="Automation" subtitle="Irrigation controls" action={<ActionLink to="/automation" icon={Timer}>Manage</ActionLink>}><div className="inline-status"><StatusBadge tone={watering === 'Offline' ? 'unavailable' : 'normal'}>{watering}</StatusBadge><span>{state.settings.irrigation.enabled ? 'Automatic irrigation enabled' : 'Automatic irrigation off'}</span></div><p className="muted">{irrigationDecision(state, now)}</p></Panel>
       <ReservoirCard state={state} now={now} />
       <Panel title="Recent Alerts" action={<ActionLink to="/alerts">View Alerts</ActionLink>}>{state.alerts.length ? state.alerts.slice(0, 3).map(alert => <AlertCard key={alert.id} alert={alert} compact />) : <EmptyState title="No alerts yet" />}</Panel>
       <Panel title="Recent Activity" action={<ActionLink to="/history">View Activity</ActionLink>}><ActivityTimeline records={recentRecords} /></Panel>
@@ -101,9 +100,9 @@ export function Overview() {
     <Panel title="Sustainability Overview" subtitle="Resource totals supporting SDG 2 · Zero Hunger and SDG 12 · Responsible Consumption and Production" className="section-block sustainability-panel">
       <dl className="sustainability-grid">
         <div><dt>Estimated water</dt><dd>{numberText(water, 2)} L</dd></div><div><dt>Watering sessions</dt><dd>{sessions}</dd></div>
-        <div><dt>Estimated fertilizer</dt><dd>{numberText(fertilizer)} mL</dd></div><div><dt>Rain postponements</dt><dd>{skips}</dd></div><div><dt>Plant health warnings</dt><dd>{warnings}</dd></div>
+        <div><dt>Rain postponements</dt><dd>{skips}</dd></div><div><dt>Plant health warnings</dt><dd>{warnings}</dd></div>
       </dl>
     </Panel>
-    {pending && <ManualConfirmation actuator={pending} close={() => setPending(null)} start={() => execute(pending, 'start')} />}
+    {pending && <ManualConfirmation close={() => setPending(null)} start={() => execute(pending, 'start')} />}
   </>
 }

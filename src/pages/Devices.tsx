@@ -40,7 +40,7 @@ function DeviceCard({ id }: { id: DeviceId }) {
   return <article className="panel device-card">
     <div className="device-head"><span className="soft-icon"><Icon size={21} /></span><StatusBadge tone={connection === 'online' ? 'normal' : 'unavailable'}>{titleCase(connection)}</StatusBadge></div>
     <h2>{device.label}</h2><p className="muted">{definition.type}</p>
-    <dl className="key-values"><div><dt>Last communication</dt><dd>{dateText(device.lastSeen)}</dd></div><div><dt>Data source</dt><dd>{dataSource}</dd></div></dl>
+    <dl className="key-values"><div><dt>Last seen</dt><dd>{dateText(device.lastSeen)}</dd></div><div><dt>Data source</dt><dd>{dataSource}</dd></div></dl>
     {editing ? <form className="form-stack" onSubmit={save}>
       <label>Device name<input name="label" defaultValue={device.label} required maxLength={70} /></label>
       {state.settings.demo ? (

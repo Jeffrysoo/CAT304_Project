@@ -14,8 +14,7 @@ export function useActuator() {
       void sendHardwareCommand({
         actuator,
         action,
-        duration_sec: actuator === 'pump' ? state.settings.irrigation.runtime : undefined,
-        dosage_ml: actuator === 'dispenser' ? state.settings.fertilizer.dosage : undefined,
+        duration_sec: state.settings.irrigation.runtime,
       })
     }
   }

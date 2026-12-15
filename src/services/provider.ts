@@ -1,7 +1,6 @@
 import { demoAnalysis, type AnalysisProvider } from './analysis'
 import { demoCamera, type CameraProvider } from './camera'
 import { tickFarm } from './farm'
-import { startFertilizing, stopFertilizing } from './fertilization'
 import { startWatering, stopWatering } from './irrigation'
 import { demoSensors, type SensorProvider } from './sensors'
 import { localSettings, type SettingsRepository } from './settings'
@@ -12,12 +11,10 @@ export interface ActuatorProvider { execute(state: FarmState, command: Automatio
 
 export const demoActuators: ActuatorProvider = {
   execute(state, command) {
-    const { actuator, action, source, requestedAt } = command
-    if (actuator === 'pump') return action === 'start'
+    const { action, source, requestedAt } = command
+    return action === 'start'
       ? startWatering(state, requestedAt, source)
       : stopWatering(state, requestedAt, 'Manual stop requested', true)
-    return action === 'start' ? startFertilizing(state, requestedAt, source)
-      : stopFertilizing(state, requestedAt, 'Manual stop requested.', true)
   },
 }
 

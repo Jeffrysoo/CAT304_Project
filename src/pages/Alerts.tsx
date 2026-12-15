@@ -5,7 +5,7 @@ import { useFarm } from '../hooks/useFarm'
 import { setAlertStatus } from '../services/farm'
 import type { AlertCategory, Severity } from '../types/farm'
 
-const categories: AlertCategory[] = ['Environment', 'Freshness', 'Disease', 'Low reservoir', 'Device connection', 'Irrigation', 'Fertilization', 'System']
+const categories: AlertCategory[] = ['Environment', 'Freshness', 'Disease', 'Low reservoir', 'Device connection', 'Irrigation', 'System']
 
 export function Alerts() {
   const { state, change } = useFarm()

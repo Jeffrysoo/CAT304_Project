@@ -26,7 +26,7 @@ function evaluateRainDecision(configRes) {
 async function sendTelemetry() {
   const payload = {
     device_id: 'controller',
-    devices_online: ['controller', 'camera', 'soil', 'climate', 'light', 'reservoir', 'pump', 'dispenser'],
+    devices_online: ['controller', 'camera', 'soil', 'climate', 'light', 'reservoir', 'pump'],
     sensors: {
       moisture: 44.5,
       temperature: 28.4,
@@ -36,7 +36,6 @@ async function sendTelemetry() {
     },
     actuators: {
       pump: 'idle',
-      dispenser: 'idle',
     },
     events: [],
   }

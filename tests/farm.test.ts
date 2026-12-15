@@ -18,8 +18,8 @@ import type { FarmState } from '../src/types/farm'
 
 const start = Date.parse('2026-12-10T02:30:00Z')
 const dry = (state: FarmState, at = start) => simulateSensor(state, 'moisture', 'value', at, 19)
-const command = (state: FarmState, at: number, actuator: 'pump' | 'dispenser' = 'pump', action: 'start' | 'stop' = 'start') =>
-  demoActuators.execute(state, { actuator, action, source: 'manual', requestedAt: at })
+const command = (state: FarmState, at: number, action: 'start' | 'stop' = 'start') =>
+  demoActuators.execute(state, { actuator: 'pump', action, source: 'manual', requestedAt: at })
 
 test('sensor warnings are shared, deduplicated until the condition clears and independently acknowledged', () => {
   let farm = dry(createFarm(start))
@@ -91,20 +91,19 @@ test('disconnection aborts watering, blocks starts, leaves stop requests availab
   assert.equal(actuatorState(offline, 'pump'), 'Offline')
   assert.equal(getReading(offline, 'moisture', start + 1000), null)
   assert.equal(command(offline, start + 1000).ok, false)
-  const stop = command(offline, start + 2000, 'pump', 'stop')
+  const stop = command(offline, start + 2000, 'stop')
   assert.ok(stop.ok)
   assert.match(stop.message, /unavailable/)
   const zero = simulateSensor(createFarm(start), 'moisture', 'value', start, 0)
   assert.equal(getReading(zero, 'moisture', start), 0)
 })
 
-test('invalid, stale and missing safety readings block both actuators', () => {
+test('invalid, stale and missing safety readings block the pump but not stop requests', () => {
   for (const mode of ['invalid', 'stale', 'missing'] as const) {
     const farm = simulateSensor(createFarm(start), 'moisture', mode, start)
     assert.equal(sensorStatus(farm, 'moisture', start), mode === 'missing' ? 'empty' : mode)
     assert.equal(command(farm, start).ok, false)
-    assert.equal(command(farm, start, 'dispenser').ok, false)
-    assert.ok(command(farm, start, 'dispenser', 'stop').ok)
+    assert.ok(command(farm, start, 'stop').ok)
   }
   assert.equal(command(createFarm(start), start + 3 * MINUTE).ok, false)
 })
@@ -113,20 +112,9 @@ test('emergency stop and startup leave equipment off', () => {
   const running = command(createFarm(start), start).state
   const stopped = setEmergency(running, true, start + 1000)
   assert.equal(stopped.pump, null)
-  assert.equal(command(stopped, start + 1000, 'dispenser').ok, false)
+  assert.equal(command(stopped, start + 1000).ok, false)
   assert.equal(restartFarm(running, start + 1000).pump, null)
-  assert.ok(command(restartFarm(running, start + 1000), start + 1000, 'pump', 'stop').ok)
-})
-
-test('scheduled fertilizer dispenses the configured estimate, records the run and does not repeat the same occurrence', () => {
-  let farm = createFarm(start)
-  farm = changeSettings(farm, { ...farm.settings, fertilizer: { enabled: true, dosage: 18, schedules: [{ id: 'test', start: start + 1000, everyDays: 1 }] } }, start)
-  farm = tickFarm(farm, start + 1000)
-  assert.ok(farm.dispenser)
-  farm = tickFarm(farm, start + 5000)
-  assert.equal(farm.dispenser, null)
-  assert.equal(farm.records.find(row => row.type === 'fertilizer')?.value, 18)
-  assert.equal(tickFarm(farm, start + 6000).dispenser, null)
+  assert.ok(command(restartFarm(running, start + 1000), start + 1000, 'stop').ok)
 })
 
 test('camera disconnection is respected, captures are periodic and demo analysis can only add diagnostics', () => {
@@ -140,7 +128,6 @@ test('camera disconnection is respected, captures are periodic and demo analysis
   assert.equal(farm.analyses.find(result => result.kind === 'disease')?.label, 'Possible Disease')
   assert.ok(farm.alerts.some(alert => alert.category === 'Disease'))
   assert.equal(farm.pump, null)
-  assert.equal(farm.dispenser, null)
   assert.equal(analyze(farm, { ...demoImageInput, width: 50 }, start + 46 * MINUTE + 2).analyses[0].label, 'Unable to Analyze')
 })
 
@@ -574,7 +561,6 @@ test('createFarm populates enough demo history, results, and alerts to fill visi
   assert.ok(farm.analyses.filter(item => item.kind === 'freshness').length >= 6)
   assert.ok(farm.analyses.filter(item => item.kind === 'disease').length >= 6)
   assert.ok(farm.records.filter(row => row.type === 'watering').length >= 5)
-  assert.ok(farm.records.filter(row => row.type === 'fertilizer').length >= 5)
   assert.ok(farm.alerts.length >= 3)
 })
 
@@ -615,7 +601,6 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   assert.ok(liveVisible.alerts.every(a => a.live === true))
   assert.equal(liveVisible.alerts.length, 0)
   assert.equal(liveVisible.lastWatering, null)
-  assert.equal(liveVisible.lastFertilizing, null)
   assert.equal(liveVisible.devices.pump.lastSeen, null)
   assert.equal(demoWeather.forecast(liveVisible), null)
 
@@ -627,6 +612,22 @@ test('selectVisibleFarmState hides fake data in Live Mode while keeping live dat
   assert.ok(demoVisible.analyses.some(item => item.id === 'ai-fresh-1'))
   assert.ok(demoVisible.alerts.length >= 3)
   assert.ok(demoWeather.forecast(demoVisible) !== null)
+})
+
+test('entries saved by the removed fertilizer dispenser stay hidden in Demo and Live Mode', () => {
+  const base = createFarm(start)
+  const saved = {
+    ...base,
+    records: [...base.records, { id: 'old-dose', at: start, type: 'fertilizer', value: 12, status: 'Estimated', source: 'Automation', description: 'Old dose', live: true }],
+    alerts: [...base.alerts, ...[['Fertilization', undefined], ['Device connection', 'device-dispenser'], ['Device connection', 'live-device-dispenser'], ['Device connection', 'live-device-pump']].map(([category, key], index) => ({
+      id: `old-${index}`, key, category, title: 'Old alert', description: '', severity: 'info', at: start, read: false, acknowledged: false, route: '/devices', live: true,
+    }))],
+  } as unknown as FarmState
+  for (const demo of [true, false]) {
+    const visible = selectVisibleFarmState({ ...saved, settings: { ...saved.settings, demo } })
+    assert.ok(!visible.records.some(row => row.id === 'old-dose'))
+    assert.deepEqual(visible.alerts.filter(alert => alert.title === 'Old alert').map(alert => alert.key), ['live-device-pump'])
+  }
 })
 
 test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts hardware emergency state', async () => {
@@ -794,15 +795,12 @@ test('buildHardwareConfig packages weather rain decision and applyLiveHardware i
     actuators: {},
     events: [
       { id: 'rain-1', type: 'rain-skip' as const, description: 'Expected rain interrupted automatic watering.', at: start + 2000 },
-      { id: 'fert-1', type: 'fertilizer' as const, value: 12, status: 'Completed', description: 'Scheduled weekly dose dispensed.', at: start + 2500 },
     ],
   }
 
   const withEvents = applyLiveHardware(live, snapshot, start + 2500)
   assert.ok(withEvents.records.some(r => r.id === 'hw-event-rain-1' && r.live === true))
-  assert.ok(withEvents.records.some(r => r.id === 'hw-event-fert-1' && r.value === 12 && r.live === true))
   assert.ok(withEvents.alerts.some(a => a.key === 'hw-event-rain-1' && a.category === 'Irrigation' && a.live === true))
-  assert.ok(withEvents.alerts.some(a => a.key === 'hw-event-fert-1' && a.category === 'Fertilization' && a.live === true))
 
   const polledAgain = applyLiveHardware(withEvents, snapshot, start + 5000)
   assert.equal(polledAgain.records.filter(r => r.id === 'hw-event-rain-1').length, 1)

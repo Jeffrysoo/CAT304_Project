@@ -22,7 +22,7 @@ The FastAPI server also exposes hardware telemetry and command endpoints for Liv
 
 - `POST /telemetry` — Receives ESP32 sensor readings, actuator states, and heartbeats.
 - `GET /telemetry` — Returns live readings and computes `online` / `offline` status (30s heartbeat timeout).
-- `POST /commands` / `GET /commands` — Queues and delivers pump/dispenser commands.
+- `POST /commands` / `GET /commands` — Queues and delivers water pump commands.
 - `POST /camera/heartbeat` — Marks `ESP32-CAM` as online.
 
 To test Live Mode without a physical ESP32, run `npm start` in one terminal and in another run:

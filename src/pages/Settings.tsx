@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Save, Trash2 } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { IrrigationEditor, IrrigationToggle, ScheduleEditor } from '../components/AutomationEditors'
+import { IrrigationEditor, IrrigationToggle } from '../components/AutomationEditors'
 import { DemoPanel } from '../components/DemoPanel'
 import { ThresholdEditor } from '../components/ThresholdEditor'
 import { Button, ConfirmationDialog, PageHeading, Panel, Toggle } from '../components/kit'
@@ -70,13 +70,6 @@ export function Settings() {
               </div><Button type="submit" variant="primary" icon={Save}>Save Farm Details</Button>
             </form>
           </Panel>
-          <Panel title="Notifications" subtitle="Critical messages always appear as unread.">
-            <Toggle label="Activity notifications" detail="Show watering, fertilizer and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
-            <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
-          </Panel>
-          <Panel title="Sensor Thresholds" subtitle="Set target ranges in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
-        </div>
-        <div className="stack">
           <Panel title="Reading Intervals" subtitle="Set how often sensors and the camera record new data.">
             <form className="form-stack" onSubmit={saveIntervals}><div className="form-grid">
               <label>Sensor interval (seconds)<input type="number" name="readings" min="5" max="3600" step="1" defaultValue={config.readingInterval} required /></label>
@@ -86,8 +79,14 @@ export function Settings() {
           <Panel title="Freshness Labels" subtitle="Provisional classes for future model configuration.">
             <form className="form-stack" onSubmit={saveLabels}><div className="form-grid">{['Fresh label', 'Early wilt label', 'Wilted label', 'Unavailable label'].map((label, index) => <label key={label}>{label}<input name={'label-' + index} defaultValue={config.freshnessLabels[index]} maxLength={40} required /></label>)}</div><Button type="submit" variant="primary" icon={Save}>Save Labels</Button></form>
           </Panel>
+          <Panel title="Notifications" subtitle="Critical messages always appear as unread.">
+            <Toggle label="Activity notifications" detail="Show watering and system information in the unread count." checked={config.notifications.events} onChange={value => togglePreference('events', value)} />
+            <Toggle label="Warning notifications" detail="Show environmental, plant health and device warnings in the unread count." checked={config.notifications.warnings} onChange={value => togglePreference('warnings', value)} />
+          </Panel>
+        </div>
+        <div className="stack">
+          <Panel title="Sensor Thresholds" subtitle="Set target ranges in each sensor’s base unit."><ThresholdEditor ids={sensorIds} /></Panel>
           <Panel title="Irrigation Rules"><IrrigationToggle /><IrrigationEditor /></Panel>
-          <Panel title="Fertilization Schedules"><ScheduleEditor /></Panel>
         </div>
       </div>
       <div id="demo" className="scroll-target stack">

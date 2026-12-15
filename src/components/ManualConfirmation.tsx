@@ -1,7 +1,5 @@
-import type { AutomationCommand } from '../types/farm'
 import { ConfirmationDialog } from './kit'
 
-export function ManualConfirmation({ actuator, close, start }: { actuator: AutomationCommand['actuator']; close(): void; start(): void }) {
-  const pump = actuator === 'pump'
-  return <ConfirmationDialog title={pump ? 'Start watering?' : 'Dispense fertilizer?'} description={pump ? 'Run the water pump using the configured runtime. HarvestGuard will check the reservoir, sensors and controller before starting.' : 'Run the fertilizer dispenser using the configured dosage. HarvestGuard will verify the sensors and controller before starting.'} confirmLabel={pump ? 'Start Watering' : 'Dispense Fertilizer'} onCancel={close} onConfirm={() => { start(); close() }} />
+export function ManualConfirmation({ close, start }: { close(): void; start(): void }) {
+  return <ConfirmationDialog title="Start watering?" description="Run the water pump using the configured runtime. HarvestGuard will check the reservoir, sensors and controller before starting." confirmLabel="Start Watering" onCancel={close} onConfirm={() => { start(); close() }} />
 }

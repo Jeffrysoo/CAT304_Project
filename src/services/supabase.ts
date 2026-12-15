@@ -29,10 +29,9 @@ export function getSupabaseClient(): SupabaseClient | null {
 export interface RemoteCommand {
   id: string
   commandType: 'actuator' | 'emergency'
-  actuator?: 'pump' | 'dispenser'
+  actuator?: 'pump'
   action?: 'start' | 'stop'
   durationSec?: number
-  dosageMl?: number
   emergencyActive?: boolean
   status: 'pending' | 'dispatched'
   createdAt: number
@@ -106,10 +105,9 @@ function mapCommandRow(row: Record<string, unknown>): RemoteCommand {
   return {
     id: String(row.id),
     commandType: row.command_type === 'emergency' ? 'emergency' : 'actuator',
-    actuator: row.actuator === 'pump' || row.actuator === 'dispenser' ? row.actuator : undefined,
+    actuator: row.actuator === 'pump' ? 'pump' : undefined,
     action: row.action === 'start' || row.action === 'stop' ? row.action : undefined,
     durationSec: typeof row.duration_sec === 'number' ? row.duration_sec : undefined,
-    dosageMl: typeof row.dosage_ml === 'number' ? row.dosage_ml : undefined,
     emergencyActive: typeof row.emergency_active === 'boolean' ? row.emergency_active : undefined,
     status: row.status === 'dispatched' ? 'dispatched' : 'pending',
     createdAt: Date.parse(String(row.created_at)),
@@ -343,7 +341,6 @@ export async function enqueueRemoteCommandToSupabase(
       actuator: cmd.actuator ?? null,
       action: cmd.action ?? null,
       duration_sec: cmd.durationSec ?? null,
-      dosage_ml: cmd.dosageMl ?? null,
       emergency_active: cmd.emergencyActive ?? null,
       status: 'pending',
     })

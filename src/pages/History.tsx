@@ -10,10 +10,10 @@ import { dateText, fromLocalDateTime, localDay, numberText, rangeStart } from '.
 
 const labels: Record<RecordType, string> = {
   moisture: 'Soil moisture', temperature: 'Temperature', humidity: 'Air humidity', light: 'Light intensity', reservoir: 'Water reservoir',
-  freshness: 'Plant freshness', watering: 'Watering frequency', water: 'Estimated water consumption', fertilizer: 'Estimated fertilizer consumption',
+  freshness: 'Plant freshness', watering: 'Watering frequency', water: 'Estimated water consumption',
   disease: 'Disease detection', camera: 'Camera', 'rain-skip': 'Rain postponement', device: 'Device', system: 'System',
 }
-const chartTypes = [...sensorIds, 'freshness', 'watering', 'water', 'fertilizer'] as const
+const chartTypes = [...sensorIds, 'freshness', 'watering', 'water'] as const
 type ChartType = typeof chartTypes[number]
 
 function resourcePoints(records: HistoryRecord[], type: ChartType, from: number, to: number): ChartPoint[] {
@@ -80,13 +80,13 @@ export function History() {
         <DateField label="Through date" max={localDay(now)} value={endDate} onChange={setEndDate} />
       </div>
       {!valid && <p className="notice notice--warning" role="alert">Choose a start date on or before the end date.</p>}
-      {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
+      {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'freshness' ? '%' : 'sessions'} />}
     </Panel>
     <Panel title="Historical Records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
       {records.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Date and time</th><th>Event type</th><th>Recorded value</th><th>Status</th><th>Source</th><th>Description</th></tr></thead>
           <tbody>{records.slice(visiblePage * 100, visiblePage * 100 + 100).map(row => <tr key={row.id}>
-            <td data-label="Date and time">{dateText(row.at)}</td><td data-label="Event type">{labels[row.type]}</td><td data-label="Recorded value">{typeof row.value === 'number' ? numberText(row.value, 3) : row.value}{sensorIds.includes(row.type as SensorId) ? ' ' + SENSORS[row.type as SensorId].unit : row.type === 'water' ? ' L' : row.type === 'fertilizer' && typeof row.value === 'number' ? ' mL' : ''}</td><td data-label="Status">{row.status}</td><td data-label="Source">{row.source}</td><td data-label="Description">{row.description}</td>
+            <td data-label="Date and time">{dateText(row.at)}</td><td data-label="Event type">{labels[row.type]}</td><td data-label="Recorded value">{typeof row.value === 'number' ? numberText(row.value, 3) : row.value}{sensorIds.includes(row.type as SensorId) ? ' ' + SENSORS[row.type as SensorId].unit : row.type === 'water' ? ' L' : ''}</td><td data-label="Status">{row.status}</td><td data-label="Source">{row.source}</td><td data-label="Description">{row.description}</td>
           </tr>)}</tbody></table></div>
         <Pagination page={visiblePage} totalPages={lastPage + 1} onChange={setPage} />
       </> : <EmptyState title="No matching records" detail="Try another record type." />}

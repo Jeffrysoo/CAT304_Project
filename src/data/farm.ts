@@ -19,7 +19,6 @@ export const DEVICES: Record<DeviceId, { name: string; type: string }> = {
   soil: { name: 'Soil moisture sensor', type: 'Sensor' }, climate: { name: 'Temperature and humidity', type: 'Sensor' },
   light: { name: 'Light intensity sensor', type: 'Sensor' },
   reservoir: { name: 'Water reservoir sensor', type: 'Sensor' }, pump: { name: 'Water pump', type: 'Actuator' },
-  dispenser: { name: 'Fertilizer dispenser', type: 'Actuator' },
 }
 export const deviceIds = Object.keys(DEVICES) as DeviceId[]
 
@@ -81,12 +80,11 @@ export const ranges = [
 
 export type TimeRange = typeof ranges[number]['value']
 
-export function defaultSettings(now: number): Settings {
+export function defaultSettings(): Settings {
   return {
     farm: 'Greenhouse Farm', crop: 'Leafy greens', location: LOCATIONS[0], readingInterval: 30, cameraInterval: 45,
     thresholds: Object.fromEntries(Object.entries(SENSORS).map(([id, { min, max }]) => [id, { min, max }])) as Settings['thresholds'],
     irrigation: { enabled: true, trigger: 30, target: 50, runtime: 20, cooldown: 2, cutoff: 20, weatherAware: true, fallback: 'hold' },
-    fertilizer: { enabled: false, dosage: 12, schedules: [{ id: 'weekly', start: now + DAY, everyDays: 7 }] },
     notifications: { events: true, warnings: true }, units: 'metric', demo: true,
     freshnessLabels: ['Fresh', 'Slightly Wilted', 'Wilted', 'Unable to Analyze'],
   }

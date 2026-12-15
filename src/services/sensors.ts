@@ -102,9 +102,7 @@ export function refreshSensors(state: FarmState, now: number) {
       const value = old.manual ? old.value : Number(clamp(drifting, definition.floor, definition.limit).toFixed(id === 'moisture' || id === 'temperature' || id === 'reservoir' ? 2 : 0))
       sensors[id] = { ...old, value, at: now }
     }
-    for (const id of ['pump', 'dispenser'] as const) {
-      if (devices[id].connection === 'online') devices[id] = { ...devices[id], lastSeen: now }
-    }
+    if (devices.pump.connection === 'online') devices.pump = { ...devices.pump, lastSeen: now }
   }
   return { ...state, sensors, devices, lastSensorTick: now }
 }

@@ -64,10 +64,9 @@ export async function fetchHardwareTelemetry(signal?: AbortSignal): Promise<Live
 }
 
 export async function sendHardwareCommand(command: {
-  actuator: 'pump' | 'dispenser'
+  actuator: 'pump'
   action: 'start' | 'stop'
   duration_sec?: number
-  dosage_ml?: number
 }): Promise<boolean> {
   if (!localGatewayConnected && isSupabaseConfigured()) {
     return enqueueRemoteCommandToSupabase({
@@ -75,7 +74,6 @@ export async function sendHardwareCommand(command: {
       actuator: command.actuator,
       action: command.action,
       durationSec: command.duration_sec,
-      dosageMl: command.dosage_ml,
     })
   }
   try {
@@ -94,7 +92,6 @@ export async function sendHardwareCommand(command: {
       actuator: command.actuator,
       action: command.action,
       durationSec: command.duration_sec,
-      dosageMl: command.dosage_ml,
     })
   }
   return false
@@ -115,7 +112,7 @@ export async function sendEmergencyStop(active: boolean): Promise<boolean> {
     })
     if (res.ok) return true
   } catch {
-    // Fall through to individual stop commands or Supabase queue if /emergency is unavailable.
+    // Fall through to a pump stop command or Supabase queue if /emergency is unavailable.
   }
   if (isSupabaseConfigured()) {
     const queued = await enqueueRemoteCommandToSupabase({
@@ -125,11 +122,7 @@ export async function sendEmergencyStop(active: boolean): Promise<boolean> {
     if (queued) return true
   }
   if (!active) return false
-  const [pumpOk, dispenserOk] = await Promise.all([
-    sendHardwareCommand({ actuator: 'pump', action: 'stop' }),
-    sendHardwareCommand({ actuator: 'dispenser', action: 'stop' }),
-  ])
-  return pumpOk || dispenserOk
+  return sendHardwareCommand({ actuator: 'pump', action: 'stop' })
 }
 
 export async function forwardRemoteCommandToLocalGateway(cmd: RemoteCommand): Promise<boolean> {
@@ -150,7 +143,6 @@ export async function forwardRemoteCommandToLocalGateway(cmd: RemoteCommand): Pr
           actuator: cmd.actuator,
           action: cmd.action,
           duration_sec: cmd.durationSec,
-          dosage_ml: cmd.dosageMl,
         }),
       })
       return res.ok
@@ -162,7 +154,7 @@ export async function forwardRemoteCommandToLocalGateway(cmd: RemoteCommand): Pr
 }
 
 export function buildHardwareConfig(state: FarmState) {
-  const { irrigation, fertilizer, thresholds, cameraInterval, readingInterval, location } = state.settings
+  const { irrigation, thresholds, cameraInterval, readingInterval, location } = state.settings
   const live = state.weather.live
   const hasWeather = Boolean(live && live.location === location)
   const next3h = hasWeather && live ? live.hourly.slice(0, 3) : []
@@ -179,11 +171,6 @@ export function buildHardwareConfig(state: FarmState) {
       cutoff: irrigation.cutoff,
       weather_aware: irrigation.weatherAware,
       fallback: irrigation.fallback,
-    },
-    fertilizer: {
-      enabled: fertilizer.enabled,
-      dosage: fertilizer.dosage,
-      schedules: fertilizer.schedules.map(s => ({ id: s.id, start: s.start, every_days: s.everyDays })),
     },
     thresholds,
     camera_interval: cameraInterval,
@@ -269,17 +256,6 @@ function ingestHardwareEvents(state: FarmState, events: LiveHardwareEvent[] | un
         key: recordId,
         category: 'Irrigation',
         title: event.title ?? 'Watering session ended',
-        description: event.description,
-        severity: 'info',
-        at: event.at,
-        route: '/automation',
-        live: true,
-      })
-    } else if (event.type === 'fertilizer') {
-      next = addAlert(next, {
-        key: recordId,
-        category: 'Fertilization',
-        title: event.title ?? 'Fertilizer cycle ended',
         description: event.description,
         severity: 'info',
         at: event.at,

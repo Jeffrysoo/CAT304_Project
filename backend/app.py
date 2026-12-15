@@ -59,7 +59,6 @@ DEVICE_IDS = (
     "light",
     "reservoir",
     "pump",
-    "dispenser",
 )
 
 FRESHNESS_INPUT_SIZE = (160, 160)
@@ -116,9 +115,13 @@ class TelemetrySensors(BaseModel):
     reservoir: SensorValue = None
 
 
+# Other event types are skipped, so older ESP32 firmware cannot get its sensor readings rejected.
+EVENT_TYPES = ("rain-skip", "watering", "water")
+
+
 class HardwareEvent(BaseModel):
     id: str
-    type: Literal["rain-skip", "watering", "water", "fertilizer"]
+    type: str
     value: str | float | None = None
     status: str = "Completed"
     title: str | None = None
@@ -136,7 +139,6 @@ class TelemetryPayload(BaseModel):
 
 class ConfigPayload(BaseModel):
     irrigation: dict
-    fertilizer: dict
     thresholds: dict = Field(default_factory=dict)
     weather: dict | None = None
     camera_interval: int | None = None
@@ -144,10 +146,9 @@ class ConfigPayload(BaseModel):
 
 
 class CommandRequest(BaseModel):
-    actuator: Literal["pump", "dispenser"]
+    actuator: Literal["pump"]
     action: Literal["start", "stop"]
     duration_sec: int | None = None
-    dosage_ml: float | None = None
 
 
 class EmergencyRequest(BaseModel):
@@ -443,13 +444,13 @@ def post_telemetry(payload: TelemetryPayload):
                     hardware["sensors"][sensor_id] = {"value": None, "at": now_ms}
 
     for actuator_id, status in payload.actuators.items():
-        if actuator_id in ("pump", "dispenser"):
+        if actuator_id == "pump":
             hardware["actuators"][actuator_id] = {"status": status, "at": now_ms}
             last_seen[actuator_id] = now_ms
 
     seen_event_ids = {evt["id"] for evt in hardware["events"]}
     for event in payload.events:
-        if event.id in seen_event_ids:
+        if event.type not in EVENT_TYPES or event.id in seen_event_ids:
             continue
         seen_event_ids.add(event.id)
         item = event.model_dump()
@@ -530,7 +531,6 @@ def post_command(req: CommandRequest):
         "actuator": req.actuator,
         "action": req.action,
         "duration_sec": req.duration_sec,
-        "dosage_ml": req.dosage_ml,
         "requested_at": now_ms,
     }
     hardware["commands"].append(cmd)
@@ -543,20 +543,18 @@ def post_emergency(req: EmergencyRequest):
     hardware["emergency"] = req.active
     if req.active:
         hardware["commands"] = [cmd for cmd in hardware["commands"] if cmd.get("action") != "start"]
-        for actuator in ("pump", "dispenser"):
-            hardware["commands"].append(
-                {
-                    "id": str(uuid.uuid4()),
-                    "actuator": actuator,
-                    "action": "stop",
-                    "duration_sec": None,
-                    "dosage_ml": None,
-                    "requested_at": now_ms,
-                    "reason": "emergency_stop",
-                }
-            )
-            if actuator in hardware["actuators"]:
-                hardware["actuators"][actuator]["status"] = "stopped"
+        hardware["commands"].append(
+            {
+                "id": str(uuid.uuid4()),
+                "actuator": "pump",
+                "action": "stop",
+                "duration_sec": None,
+                "requested_at": now_ms,
+                "reason": "emergency_stop",
+            }
+        )
+        if "pump" in hardware["actuators"]:
+            hardware["actuators"]["pump"]["status"] = "stopped"
     return {
         "status": "ok",
         "emergency": hardware["emergency"],

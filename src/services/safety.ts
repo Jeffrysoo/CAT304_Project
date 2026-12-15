@@ -13,20 +13,19 @@ export function actuatorAvailable(state: FarmState, actuator: AutomationCommand[
 
 export function actuatorState(state: FarmState, actuator: AutomationCommand['actuator']) {
   if (!actuatorAvailable(state, actuator)) return 'Offline'
-  return state[actuator] ? (actuator === 'pump' ? 'Watering' : 'Dispensing') : 'Idle'
+  return state[actuator] ? 'Watering' : 'Idle'
 }
 
 export function validateSafety(state: FarmState, command: AutomationCommand, ongoing = false): SafetyDecision {
   const { actuator, source, requestedAt: now } = command
   if (command.action === 'stop') return ready
   if (state.emergency) return blocked('emergency', 'Emergency stop is active. Clear it before starting equipment.')
-  if (!actuatorAvailable(state, actuator)) return blocked('hardware', `The ${actuator === 'pump' ? 'water pump' : 'fertilizer dispenser'} or controller is disconnected.`)
-  if (!ongoing && (state.pump || state.dispenser)) return blocked('active', 'Wait for the current equipment cycle to finish.')
+  if (!actuatorAvailable(state, actuator)) return blocked('hardware', 'The water pump or controller is disconnected.')
+  if (!ongoing && state.pump) return blocked('active', 'Wait for the current equipment cycle to finish.')
   const moisture = getReading(state, 'moisture', now)
   const reservoir = getReading(state, 'reservoir', now)
-  if (moisture === null || reservoir === null) return blocked('sensor', 'Watering and dispensing are paused because a safety sensor is missing, invalid, stale or disconnected.')
+  if (moisture === null || reservoir === null) return blocked('sensor', 'Watering is paused because a safety sensor is missing, invalid, stale or disconnected.')
   const rules = state.settings.irrigation
-  if (actuator === 'dispenser') return ready
   if (reservoir <= rules.cutoff) return blocked('reservoir', 'Watering is blocked because the reservoir is at or below its safety cutoff.')
   if (!ongoing && state.lastWatering !== null && now - state.lastWatering < rules.cooldown * MINUTE) {
     return blocked('cooldown', 'Watering is in its minimum rest period.')
