@@ -65,7 +65,7 @@ export function Environment() {
         <div className="filter-tabs" role="group" aria-label="Sensor chart">{sensorIds.map(id => <Button key={id} variant={sensor === id ? 'primary' : 'secondary'} aria-pressed={sensor === id} onClick={() => setSensor(id)}>{SENSORS[id].label}</Button>)}</div>
         <dl className="stat-grid">{metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <SensorChart id={sensor} data={points} range={range} units={units} />
-        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>{cloud ? 'Source Supabase' : `Connection ${titleCase(connection)}`}</span><span>Last reading {dateText(at, { dateStyle: 'medium', timeStyle: 'medium' })}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
+        <div className="reading-meta"><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge><span>{cloud ? 'Source Supabase' : `Connection ${titleCase(connection)}`}</span><span>Last reading {dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}</span><span>Target {format(sensorValue(sensor, target.min, units))}–{format(sensorValue(sensor, target.max, units))}</span></div>
       </Panel>
       <div className={state.settings.demo ? 'grid-two section-block' : 'section-block'}>
         {state.settings.demo && <Panel title="Sensor Simulator" subtitle={definition.label} action={<span className="soft-icon"><FlaskConical size={18} /></span>}><SensorSimulator key={sensor} id={sensor} /></Panel>}

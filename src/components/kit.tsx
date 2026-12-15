@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { AlertCircle, Check, ChevronDown, CircleHelp, Inbox, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { AlertCircle, CalendarDays, Check, ChevronDown, CircleHelp, Inbox, X, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { dateText, titleCase } from '../utils/format'
 import { ranges, type TimeRange } from '../data/farm'
@@ -85,4 +85,131 @@ export function FeedbackToast({ feedback, dismiss }: { feedback: { text: string;
     {feedback.ok ? <Check size={18} aria-hidden="true" /> : <AlertCircle size={18} aria-hidden="true" />}
     <span>{feedback.text}</span><button className="icon-button" aria-label="Dismiss message" onClick={dismiss}><X size={17} /></button>
   </div>
+}
+
+export function Pagination({ page, totalPages, onChange }: { page: number; totalPages: number; onChange(page: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    const parsed = Number.parseInt(draft, 10)
+    if (Number.isFinite(parsed)) {
+      const target = Math.min(Math.max(1, parsed), totalPages)
+      onChange(target - 1)
+    }
+    setDraft(null)
+  }
+  return (
+    <form className="pagination" onSubmit={event => { event.preventDefault(); commit() }}>
+      <Button disabled={page <= 0} onClick={() => { setDraft(null); onChange(page - 1) }}>Previous</Button>
+      <label className="pagination-goto">
+        <span className="sr-only">Go to page</span>
+        <input
+          type="number"
+          min={1}
+          max={totalPages}
+          inputMode="numeric"
+          aria-label="Go to page"
+          value={draft ?? String(page + 1)}
+          onChange={event => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              setDraft(null)
+              event.currentTarget.blur()
+            }
+          }}
+        />
+        <span>of {totalPages}</span>
+      </label>
+      <Button disabled={page >= totalPages - 1} onClick={() => { setDraft(null); onChange(page + 1) }}>Next</Button>
+    </form>
+  )
+}
+
+function isoToDmy(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : ''
+}
+
+function dmyToIso(text: string) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text)
+  if (!match) return null
+  const day = Number(match[1])
+  const month = Number(match[2])
+  const year = Number(match[3])
+  const utc = new Date(Date.UTC(year, month - 1, day))
+  if (utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day) return null
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+export function DateField({ label, value, min, max, onChange }: { label: string; value: string; min?: string; max?: string; onChange(value: string): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const pickerRef = useRef<HTMLInputElement>(null)
+  return (
+    <label>
+      {label}
+      <span className="date-field">
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="dd/mm/yyyy"
+          value={draft ?? isoToDmy(value)}
+          onChange={event => {
+            const raw = event.target.value
+            setDraft(raw)
+            const trimmed = raw.trim()
+            if (!trimmed) onChange('')
+            else {
+              const iso = dmyToIso(trimmed)
+              if (iso) onChange(iso)
+            }
+          }}
+          onBlur={() => {
+            if (draft !== null) {
+              const trimmed = draft.trim()
+              if (!trimmed) onChange('')
+              else {
+                const iso = dmyToIso(trimmed)
+                if (iso) onChange(iso)
+              }
+              setDraft(null)
+            }
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              setDraft(null)
+              event.currentTarget.blur()
+            }
+          }}
+        />
+        <input
+          ref={pickerRef}
+          type="date"
+          className="date-field-picker"
+          tabIndex={-1}
+          aria-hidden="true"
+          min={min}
+          max={max}
+          value={value}
+          onChange={event => {
+            setDraft(null)
+            onChange(event.target.value)
+          }}
+        />
+        <button
+          type="button"
+          className="date-field-button"
+          aria-label={`Choose ${label.toLowerCase()}`}
+          onClick={() => {
+            const el = pickerRef.current
+            if (!el) return
+            if (typeof el.showPicker === 'function') el.showPicker()
+            else el.focus()
+          }}
+        >
+          <CalendarDays size={16} aria-hidden="true" />
+        </button>
+      </span>
+    </label>
+  )
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
-import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Panel, StatusBadge } from '../components/kit'
+import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, StatusBadge } from '../components/kit'
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
@@ -37,10 +37,16 @@ function Result({ result, analyzing = false, analyzingLabel }: { result?: Analys
 }
 
 function ResultHistory({ results }: { results: AnalysisResult[] }) {
+  const [page, setPage] = useState(0)
   if (results.length === 0) return <p className="muted">No previous results.</p>
-  return <ul className="result-history">{results.slice(0, 5).map(result => (
-    <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}%`}</StatusBadge></li>
-  ))}</ul>
+  const lastPage = Math.max(0, Math.ceil(results.length / 5) - 1)
+  const visiblePage = Math.min(page, lastPage)
+  return <>
+    <ul className="result-history">{results.slice(visiblePage * 5, visiblePage * 5 + 5).map(result => (
+      <li key={result.id}><div><strong>{result.label}</strong><small>{dateText(result.at)}</small></div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.score === null ? 'No score' : `${result.score}%`}</StatusBadge></li>
+    ))}</ul>
+    <Pagination page={visiblePage} totalPages={lastPage + 1} onChange={setPage} />
+  </>
 }
 
 type UploadItem = { file: File; url: string; input: AnalysisInput }
@@ -283,7 +289,7 @@ export function PlantHealth() {
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores">
         <Result result={freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
         <TrendChart data={[...freshness].reverse().map(result => ({ at: result.at, value: result.score }))} label="Freshness score" range="week" unit="%" height={175} />
-        <h3 className="subheading">Previous Results</h3><ResultHistory results={freshness.slice(1)} />
+        <h3 className="subheading">Previous Results</h3><ResultHistory key={`freshness-${analysisFilter}`} results={freshness.slice(1)} />
       </Panel>
       <Panel
         title="Disease Monitoring"
@@ -292,7 +298,7 @@ export function PlantHealth() {
       >
         <Result result={disease[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI disease analysis…' : 'Running analysis…'} />
         <TrendChart data={[...disease].reverse().map(result => ({ at: result.at, value: result.score }))} label="Disease confidence" range="week" unit="%" height={175} />
-        <h3 className="subheading">Previous Results</h3><ResultHistory results={disease.slice(1)} />
+        <h3 className="subheading">Previous Results</h3><ResultHistory key={`disease-${analysisFilter}`} results={disease.slice(1)} />
       </Panel>
     </div>
   </>

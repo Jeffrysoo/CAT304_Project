@@ -126,7 +126,7 @@ export async function loadSupabaseHydration(): Promise<SupabaseHydration | null>
       supabase.from('device_status').select('snapshot').eq('farm_id', FARM_ID).maybeSingle(),
       supabase.from('plant_analyses').select('*').eq('farm_id', FARM_ID).order('analyzed_at', { ascending: false }).limit(150),
       supabase.from('images').select('*').eq('farm_id', FARM_ID).order('captured_at', { ascending: false }).limit(24),
-      supabase.from('alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(100),
+      supabase.from('alerts').select('*').eq('farm_id', FARM_ID).order('created_at', { ascending: false }).limit(1000),
       supabase.from('activity_records').select('*').eq('farm_id', FARM_ID).order('recorded_at', { ascending: false }).limit(200),
     ])
 

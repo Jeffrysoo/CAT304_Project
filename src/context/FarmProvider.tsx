@@ -119,7 +119,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
         const alertMap = new Map(prev.alerts.map(item => [item.id, item]))
         for (const item of hydrated.alerts) alertMap.set(item.id, mergeAlert(alertMap.get(item.id), item))
-        const alerts = [...alertMap.values()].sort((a, b) => b.at - a.at).slice(0, 100)
+        const alerts = [...alertMap.values()].sort((a, b) => b.at - a.at).slice(0, 1000)
         const records = mergeById(hydrated.records, prev.records, 400).sort((a, b) => b.at - a.at)
 
         for (const item of analyses) syncedAnalysisIds.current.add(item.id)
@@ -186,7 +186,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           const existing = prev.alerts.find(a => a.id === item.id)
           const merged = mergeAlert(existing, item)
           syncedAlertState.current.set(merged.id, `${merged.read}|${merged.acknowledged}|${Boolean(merged.resolved)}`)
-          applyState({ ...prev, alerts: upsertById(prev.alerts, merged, 100) })
+          applyState({ ...prev, alerts: upsertById(prev.alerts, merged, 1000) })
         },
         onRecord: item => {
           syncedRecordIds.current.add(item.id)

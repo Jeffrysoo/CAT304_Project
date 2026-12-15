@@ -54,7 +54,7 @@ export function AppLayout() {
     </aside>
     <div className="main-shell">
       <header className="topbar">
-        <div className="topbar-title"><Link className="brand-mark mobile-brand" to="/" aria-label="HarvestGuard home"><Leaf size={20} /></Link><span>{current.title}</span><span className="topbar-date"><CalendarDays size={16} />{dateText(now, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+        <div className="topbar-title"><Link className="brand-mark mobile-brand" to="/" aria-label="HarvestGuard home"><Leaf size={20} /></Link><span>{current.title}</span><span className="topbar-date"><CalendarDays size={16} />{dateText(now, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</span></div>
         <div className="topbar-actions">
           <button type="button" className={`demo-indicator ${!state.settings.demo ? 'demo-indicator--paused' : ''}`} onClick={() => setConfirmMode(true)}><FlaskConical size={15} /> <span>{state.settings.demo ? 'Demo Mode' : 'Live Mode'}</span></button>
           <Link to="/alerts" className="icon-button notification-button" aria-label={`Alerts, ${unread} unread`}><Bell size={20} strokeWidth={1.8} />{unread > 0 && <span>{unread > 99 ? '99+' : unread}</span>}</Link>

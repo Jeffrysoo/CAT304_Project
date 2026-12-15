@@ -20,6 +20,6 @@ export function SensorCard({ id, state, now, cloud }: { id: SensorId; state: Far
     <div className="sensor-card-top"><span className="sensor-icon" style={{ color: sensor.color, backgroundColor: sensor.color + '1a' }}><Icon size={19} aria-hidden="true" /></span><StatusBadge tone={status}>{sensorStatusLabel[status]}</StatusBadge></div>
     <Link to={`/environment#${id}`} className="sensor-label">{sensor.label}</Link>
     <div className="sensor-card-value"><span>{value === null ? '—' : numberText(sensorValue(id, value, units), id === 'temperature' ? 1 : 0)}<small>{unit}</small></span>{value !== null && <Sparkline values={trend} color={sensor.color} />}</div>
-    <div className="sensor-card-meta"><span>Target {numberText(sensorValue(id, min, units))}–{numberText(sensorValue(id, max, units))} {unit}</span><span title={at === null ? undefined : dateText(at, { dateStyle: 'medium', timeStyle: 'medium' })}>{since(at, now)}</span></div>
+    <div className="sensor-card-meta"><span>Target {numberText(sensorValue(id, min, units))}–{numberText(sensorValue(id, max, units))} {unit}</span><span title={at === null ? undefined : dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}>{since(at, now)}</span></div>
   </article>
 }

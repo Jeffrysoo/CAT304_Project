@@ -4,8 +4,11 @@ import type { SensorId, Settings } from '../types/farm'
 export const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 export const numberText = (value: number, digits = 1) => new Intl.NumberFormat('en-MY', { maximumFractionDigits: digits }).format(value)
-export const dateText = (at: number | null, options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) =>
-  at === null ? '—' : new Intl.DateTimeFormat('en-MY', { ...options, timeZone: options.timeZone ?? TIMEZONE }).format(at)
+export const dateText = (
+  at: number | null,
+  options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+) =>
+  at === null ? '—' : new Intl.DateTimeFormat('en-GB', { ...options, timeZone: options.timeZone ?? TIMEZONE }).format(at)
 export const timeText = (at: number | null) => dateText(at, { hour: 'numeric', minute: '2-digit', hour12: true })
 export const since = (at: number | null, now: number) => {
   if (at === null) return 'No reading yet'
@@ -13,11 +16,11 @@ export const since = (at: number | null, now: number) => {
   if (minutes < 1) return 'Just now'
   if (minutes < 60) return `${minutes} min ago`
   if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`
-  return dateText(at, { day: 'numeric', month: 'short' })
+  return dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 export const rangeStart = (range: TimeRange, now: number) => now - (ranges.find(item => item.value === range)?.span ?? DAY)
 export const axisTime = (at: number, range: TimeRange) => range === 'week' || range === 'month'
-  ? dateText(at, { day: 'numeric', month: 'short' })
+  ? dateText(at, { day: '2-digit', month: '2-digit', year: 'numeric' })
   : timeText(at)
 export const sensorValue = (id: SensorId, value: number, units: Settings['units']) => id === 'temperature' && units === 'imperial' ? value * 1.8 + 32 : value
 export const sensorUnit = (id: SensorId, units: Settings['units']) => id === 'temperature' && units === 'imperial' ? '°F' : SENSORS[id].unit

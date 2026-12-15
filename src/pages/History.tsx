@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { SensorChart, TrendChart, type ChartPoint } from '../components/charts'
-import { Button, EmptyState, PageHeading, Panel, RangeSelect } from '../components/kit'
+import { Button, DateField, EmptyState, PageHeading, Pagination, Panel, RangeSelect } from '../components/kit'
 import { DAY, HOUR, SENSORS, type TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
 import { makeCsv, sensorRecords } from '../services/history'
@@ -48,13 +48,13 @@ export function History() {
   const units = state.settings.units
   const activeSamples = useMemo(() => valid ? state.samples.filter(sample => sample.at >= from && sample.at <= to) : [], [from, to, state.samples, valid])
   const activeRecords = useMemo(() => valid ? state.records.filter(row => row.at >= from && row.at <= to) : [], [from, to, state.records, valid])
-  const records = useMemo(() => [...activeRecords, ...((filter === 'all' || sensorIds.includes(filter as SensorId)) ? sensorRecords(activeSamples) : [])]
-    .filter(row => filter === 'all' || row.type === filter).sort((a, b) => b.at - a.at), [activeRecords, activeSamples, filter])
+  const records = useMemo(() => [...state.records, ...((filter === 'all' || sensorIds.includes(filter as SensorId)) ? sensorRecords(state.samples) : [])]
+    .filter(row => filter === 'all' || row.type === filter).sort((a, b) => b.at - a.at), [state.records, state.samples, filter])
   const series = isSensor ? activeSamples.map(sample => {
     const reading = sample.values[chartType as SensorId]
     return { at: sample.at, value: reading === undefined ? null : chartType === 'temperature' && units === 'imperial' ? reading * 1.8 + 32 : reading }
   }) : valid ? resourcePoints(activeRecords, chartType, from, to) : []
-  const lastPage = Math.max(0, Math.ceil(records.length / 20) - 1)
+  const lastPage = Math.max(0, Math.ceil(records.length / 100) - 1)
   const visiblePage = Math.min(page, lastPage)
   const exportRecords = () => {
     const url = URL.createObjectURL(new Blob(['\uFEFF', makeCsv(records)], { type: 'text/csv;charset=utf-8' }))
@@ -70,8 +70,8 @@ export function History() {
     <Panel title="Historical Analytics" subtitle="Choose a metric and timeframe. Resource consumption is estimated." action={<RangeSelect value={range} onChange={value => { setRange(value); setStartDate(''); setEndDate(''); setPage(0) }} />}>
       <div className="filter-line form-grid">
         <label>Chart measurement<select value={chartType} onChange={event => setChartType(event.target.value as ChartType)}>{chartTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
-        <label>From date<input type="date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={startDate} onChange={event => { setStartDate(event.target.value); setPage(0) }} /></label>
-        <label>Through date<input type="date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={endDate} onChange={event => { setEndDate(event.target.value); setPage(0) }} /></label>
+        <DateField label="From date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={startDate} onChange={setStartDate} />
+        <DateField label="Through date" min={localDay(now - 30 * DAY)} max={localDay(now)} value={endDate} onChange={setEndDate} />
       </div>
       {!valid && <p className="notice notice--warning" role="alert">Choose a start date before the end date within the available 30-day history.</p>}
       {isSensor ? <SensorChart id={chartType as SensorId} data={series} range={chartRange} units={units} /> : <TrendChart data={series} label={labels[chartType]} range={chartRange} unit={chartType === 'water' ? 'L' : chartType === 'fertilizer' ? 'mL' : chartType === 'freshness' ? '%' : 'sessions'} />}
@@ -79,11 +79,11 @@ export function History() {
     <Panel title="Historical Records" subtitle={numberText(records.length) + ' records · Malaysia time'} className="section-block" action={<label className="select-wrap"><span className="sr-only">Filter record type</span><select value={filter} onChange={event => { setFilter(event.target.value as RecordType | 'all'); setPage(0) }}><option value="all">All record types</option>{Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}>
       {records.length ? <>
         <div className="table-wrap"><table><thead><tr><th>Date and time</th><th>Event type</th><th>Recorded value</th><th>Status</th><th>Source</th><th>Description</th></tr></thead>
-          <tbody>{records.slice(visiblePage * 20, visiblePage * 20 + 20).map(row => <tr key={row.id}>
+          <tbody>{records.slice(visiblePage * 100, visiblePage * 100 + 100).map(row => <tr key={row.id}>
             <td data-label="Date and time">{dateText(row.at)}</td><td data-label="Event type">{labels[row.type]}</td><td data-label="Recorded value">{typeof row.value === 'number' ? numberText(row.value, 3) : row.value}{sensorIds.includes(row.type as SensorId) ? ' ' + SENSORS[row.type as SensorId].unit : row.type === 'water' ? ' L' : row.type === 'fertilizer' && typeof row.value === 'number' ? ' mL' : ''}</td><td data-label="Status">{row.status}</td><td data-label="Source">{row.source}</td><td data-label="Description">{row.description}</td>
           </tr>)}</tbody></table></div>
-        <div className="pagination"><Button disabled={visiblePage === 0} onClick={() => setPage(visiblePage - 1)}>Previous</Button><span>Page {visiblePage + 1} of {lastPage + 1}</span><Button disabled={visiblePage >= lastPage} onClick={() => setPage(visiblePage + 1)}>Next</Button></div>
-      </> : <EmptyState title="No matching records" detail="Try another date range or record type." />}
+        <Pagination page={visiblePage} totalPages={lastPage + 1} onChange={setPage} />
+      </> : <EmptyState title="No matching records" detail="Try another record type." />}
     </Panel>
   </>
 }
