@@ -1,31 +1,30 @@
 import { useState, type FormEvent } from 'react'
 import { Camera, Cpu, Droplet, RadioTower, Settings2, Waves, Wifi } from 'lucide-react'
 import { Button, PageHeading, Panel, StatusBadge } from '../components/kit'
-import { DEVICES, deviceIds, SENSORS } from '../data/farm'
+import { DEVICES, deviceIds } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
 import { deviceConnection } from '../services/devices'
 import { updateDevice } from '../services/farm'
-import { actuatorState } from '../services/safety'
-import { getReading } from '../services/sensors'
-import { sensorIds, type Connection, type DeviceId } from '../types/farm'
-import { dateText, numberText, sensorUnit, sensorValue, titleCase } from '../utils/format'
+import { isLocalGatewayConnected } from '../services/hardwareApi'
+import type { Connection, DeviceId } from '../types/farm'
+import { dateText, titleCase } from '../utils/format'
 
 const icons = { Controller: Cpu, Camera, Sensor: RadioTower, Actuator: Droplet }
 
 function DeviceCard({ id }: { id: DeviceId }) {
-  const { state, now, change, notify } = useFarm()
+  const { state, change, notify } = useFarm()
   const [editing, setEditing] = useState(false)
   const device = state.devices[id]
   const definition = DEVICES[id]
   const connection = deviceConnection(state, id)
   const Icon = icons[definition.type as keyof typeof icons] ?? Waves
-  const units = state.settings.units
-  const readings = sensorIds.filter(sensor => SENSORS[sensor].device === id).map(sensor => {
-    const value = getReading(state, sensor, now)
-    return value === null ? SENSORS[sensor].label + ' offline' : `${numberText(sensorValue(sensor, value, units), 2)} ${sensorUnit(sensor, units)}`
-  })
-  const status = id === 'pump' || id === 'dispenser' ? actuatorState(state, id) : readings.length ? readings.join(' · ')
-    : id === 'camera' ? state.snapshots[0] ? `Last capture ${dateText(state.snapshots[0].at)}` : 'No snapshots yet' : connection === 'online' ? 'Ready for commands' : 'Commands unavailable'
+  const dataSource = connection !== 'online'
+    ? 'Offline'
+    : state.settings.demo
+      ? 'Simulated'
+      : isLocalGatewayConnected()
+        ? 'Local gateway'
+        : 'Remote'
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -41,7 +40,7 @@ function DeviceCard({ id }: { id: DeviceId }) {
   return <article className="panel device-card">
     <div className="device-head"><span className="soft-icon"><Icon size={21} /></span><StatusBadge tone={connection === 'online' ? 'normal' : 'unavailable'}>{titleCase(connection)}</StatusBadge></div>
     <h2>{device.label}</h2><p className="muted">{definition.type}</p>
-    <dl className="key-values"><div><dt>Last communication</dt><dd>{dateText(device.lastSeen)}</dd></div><div><dt>Reading or status</dt><dd>{status}</dd></div></dl>
+    <dl className="key-values"><div><dt>Last communication</dt><dd>{dateText(device.lastSeen)}</dd></div><div><dt>Data source</dt><dd>{dataSource}</dd></div></dl>
     {editing ? <form className="form-stack" onSubmit={save}>
       <label>Device name<input name="label" defaultValue={device.label} required maxLength={70} /></label>
       {state.settings.demo ? (
