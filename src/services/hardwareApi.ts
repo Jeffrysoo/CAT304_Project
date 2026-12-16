@@ -1,7 +1,7 @@
 import { DAY, deviceIds, SENSORS } from '../data/farm'
 import { sensorIds, type FarmState, type LiveHardwareEvent, type LiveHardwareSnapshot, type SensorId, type SensorSample, type SensorStatus } from '../types/farm'
 import { deviceConnection } from './devices'
-import { DISEASE_API_URL } from './diseaseApi'
+import { DISEASE_API_URL, HAS_BACKEND_API } from './diseaseApi'
 import { appendSample } from './history'
 import { addAlert, resolveCondition, sensorAlerts } from './notifications'
 import { getReading, sensorStatus } from './sensors'
@@ -68,7 +68,7 @@ export async function sendHardwareCommand(command: {
   action: 'start' | 'stop'
   duration_sec?: number
 }): Promise<boolean> {
-  if (!localGatewayConnected && isSupabaseConfigured()) {
+  if ((!localGatewayConnected || !HAS_BACKEND_API) && isSupabaseConfigured()) {
     return enqueueRemoteCommandToSupabase({
       commandType: 'actuator',
       actuator: command.actuator,
@@ -76,6 +76,7 @@ export async function sendHardwareCommand(command: {
       durationSec: command.duration_sec,
     })
   }
+  if (!HAS_BACKEND_API) return false
   try {
     const res = await fetch(`${DISEASE_API_URL}/commands`, {
       method: 'POST',
@@ -98,12 +99,13 @@ export async function sendHardwareCommand(command: {
 }
 
 export async function sendEmergencyStop(active: boolean): Promise<boolean> {
-  if (!localGatewayConnected && isSupabaseConfigured()) {
+  if ((!localGatewayConnected || !HAS_BACKEND_API) && isSupabaseConfigured()) {
     return enqueueRemoteCommandToSupabase({
       commandType: 'emergency',
       emergencyActive: active,
     })
   }
+  if (!HAS_BACKEND_API) return false
   try {
     const res = await fetch(`${DISEASE_API_URL}/emergency`, {
       method: 'POST',

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { SENSORS } from '../data/farm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
-import { checkDiseaseApiHealth, detectNewCapture, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
+import { checkDiseaseApiHealth, detectNewCapture, HAS_BACKEND_API, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
 import {
   applyLiveHardware,
@@ -295,6 +295,10 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           }
         })
     }
+    if (!HAS_BACKEND_API) {
+      applyFallbackOrOffline(Date.now())
+      return
+    }
     poll()
     const timer = window.setInterval(poll, 5000)
     return () => {
@@ -308,7 +312,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   }, [state, provider])
 
   useEffect(() => {
-    if (state.settings.demo) return
+    if (state.settings.demo || !HAS_BACKEND_API) return
     const timer = window.setTimeout(() => {
       void syncHardwareConfig(current.current)
     }, 400)
@@ -375,10 +379,25 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       notify('The camera is currently unavailable.', false)
       return
     }
+    if (!HAS_BACKEND_API) {
+      if (current.current.settings.demo) {
+        const at = Date.now()
+        const result = provider.camera.capture(current.current, at, 'Manual control')
+        commit(result.state, 'manual')
+        setNow(at)
+        notify(result.ok ? 'Demo camera image captured.' : result.message, result.ok)
+      } else {
+        notify('Live camera capture requires a local ESP32-CAM gateway.', false)
+      }
+      return
+    }
     const signal = abortRef.current?.signal
     try {
       const captured = await captureLiveCameraSnapshot(signal)
-      if (signal?.aborted) return
+      if (signal?.aborted) {
+        if (captured.imageUrl.startsWith('blob:')) URL.revokeObjectURL(captured.imageUrl)
+        return
+      }
       const next = addLiveSnapshot(current.current, captured.imageUrl, captured.filename, captured.at, 'Manual control')
       const addedSnapshot = next.snapshots[0]
       commit(next, 'manual')
@@ -392,6 +411,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
             ...prev,
             snapshots: prev.snapshots.map(item => (item.id === addedSnapshot.id ? { ...item, imageUrl: publicUrl } : item)),
           })
+          if (captured.imageUrl.startsWith('blob:')) URL.revokeObjectURL(captured.imageUrl)
         })
       }
     } catch {

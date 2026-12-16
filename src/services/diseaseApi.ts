@@ -3,7 +3,7 @@ import { makeId } from '../utils/format'
 import { isBrowserAiSupported, predictDiseaseInBrowser, predictFreshnessInBrowser } from './browserAi'
 
 export const HAS_BACKEND_API = Boolean(
-  import.meta.env?.DEV || (import.meta.env?.VITE_DISEASE_API_URL as string | undefined)?.trim(),
+  import.meta.env?.PROD ? (import.meta.env?.VITE_DISEASE_API_URL as string | undefined)?.trim() : true,
 )
 
 export const DISEASE_API_URL = import.meta.env?.DEV

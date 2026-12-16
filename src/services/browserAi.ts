@@ -18,11 +18,18 @@ interface ParsedLabel {
   healthy: boolean
 }
 
-let ortPromise: Promise<typeof import('onnxruntime-web')> | null = null
+let ortPromise: Promise<typeof import('onnxruntime-web/wasm')> | null = null
 let diseaseSessionPromise: Promise<InferenceSession> | null = null
 let freshnessSessionPromise: Promise<InferenceSession> | null = null
 let labelsPromise: Promise<ParsedLabel[]> | null = null
 let configPromise: Promise<ModelConfig> | null = null
+let inferenceQueue: Promise<unknown> = Promise.resolve()
+
+function withInferenceLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = inferenceQueue.then(task, task)
+  inferenceQueue = next.catch(() => {})
+  return next
+}
 
 export function isBrowserAiSupported(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined' && typeof WebAssembly !== 'undefined'
@@ -36,33 +43,48 @@ function modelAssetUrl(relativePath: string): string {
 
 async function getOrt() {
   if (!ortPromise) {
-    ortPromise = import('onnxruntime-web').then(ort => {
-      ort.env.wasm.wasmPaths = ORT_WASM_CDN
-      ort.env.wasm.numThreads = 1
-      return ort
-    })
+    ortPromise = import('onnxruntime-web/wasm')
+      .then(ort => {
+        ort.env.wasm.wasmPaths = ORT_WASM_CDN
+        ort.env.wasm.numThreads = 1
+        return ort
+      })
+      .catch(err => {
+        ortPromise = null
+        throw err
+      })
   }
   return ortPromise
 }
 
 async function getDiseaseSession(): Promise<InferenceSession> {
   if (!diseaseSessionPromise) {
-    diseaseSessionPromise = getOrt().then(ort =>
-      ort.InferenceSession.create(modelAssetUrl('models/disease.onnx'), {
-        executionProviders: ['wasm'],
-      }),
-    )
+    diseaseSessionPromise = getOrt()
+      .then(ort =>
+        ort.InferenceSession.create(modelAssetUrl('models/disease.onnx'), {
+          executionProviders: ['wasm'],
+        }),
+      )
+      .catch(err => {
+        diseaseSessionPromise = null
+        throw err
+      })
   }
   return diseaseSessionPromise
 }
 
 async function getFreshnessSession(): Promise<InferenceSession> {
   if (!freshnessSessionPromise) {
-    freshnessSessionPromise = getOrt().then(ort =>
-      ort.InferenceSession.create(modelAssetUrl('models/freshness.onnx'), {
-        executionProviders: ['wasm'],
-      }),
-    )
+    freshnessSessionPromise = getOrt()
+      .then(ort =>
+        ort.InferenceSession.create(modelAssetUrl('models/freshness.onnx'), {
+          executionProviders: ['wasm'],
+        }),
+      )
+      .catch(err => {
+        freshnessSessionPromise = null
+        throw err
+      })
   }
   return freshnessSessionPromise
 }
@@ -89,6 +111,10 @@ async function getClassLabels(): Promise<ParsedLabel[]> {
         return res.json() as Promise<string[]>
       })
       .then(names => names.map(prettyLabel))
+      .catch(err => {
+        labelsPromise = null
+        throw err
+      })
   }
   return labelsPromise
 }
@@ -210,9 +236,13 @@ export async function predictDiseaseInBrowser(
   const inputName = session.inputNames[0]
   const outputName = session.outputNames[0]
 
-  const out1 = await session.run({ [inputName]: new ort.Tensor('float32', rgb, [1, inputSize, inputSize, 3]) })
+  const out1 = await withInferenceLock(() =>
+    session.run({ [inputName]: new ort.Tensor('float32', rgb, [1, inputSize, inputSize, 3]) }),
+  )
   checkAborted(signal)
-  const out2 = await session.run({ [inputName]: new ort.Tensor('float32', flipped, [1, inputSize, inputSize, 3]) })
+  const out2 = await withInferenceLock(() =>
+    session.run({ [inputName]: new ort.Tensor('float32', flipped, [1, inputSize, inputSize, 3]) }),
+  )
   checkAborted(signal)
 
   const temperature = config.temperature && config.temperature > 0 ? config.temperature : 1.0
@@ -276,7 +306,9 @@ export async function predictFreshnessInBrowser(
   const rgb = await imageToRgbFloatTensor(file, 160, 'center_crop', signal)
   const inputName = session.inputNames[0]
   const outputName = session.outputNames[0]
-  const out = await session.run({ [inputName]: new ort.Tensor('float32', rgb, [1, 160, 160, 3]) })
+  const out = await withInferenceLock(() =>
+    session.run({ [inputName]: new ort.Tensor('float32', rgb, [1, 160, 160, 3]) }),
+  )
   checkAborted(signal)
 
   const scores = out[outputName].data as Float32Array

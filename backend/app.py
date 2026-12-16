@@ -48,6 +48,8 @@ DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
 MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024)
 INPUT_SIZE = (224, 224)
 HEARTBEAT_TIMEOUT_SEC = float(os.getenv("HEARTBEAT_TIMEOUT_SEC", "30"))
+COMMAND_TTL_SEC = float(os.getenv("COMMAND_TTL_SEC", "60"))
+MAX_PENDING_COMMANDS = 20
 ESP32_CAM_URL = os.getenv("ESP32_CAM_URL", "").strip()
 CAMERA_TIMEOUT_SEC = float(os.getenv("CAMERA_TIMEOUT_SEC", "5"))
 
@@ -84,6 +86,18 @@ hardware: dict = {
 def read_hardware_sensors():
     with sensor_lock:
         return hardware["sensors"].copy()
+
+
+def prune_expired_commands(now_ms: int) -> None:
+    cutoff_ms = now_ms - int(COMMAND_TTL_SEC * 1000)
+    emergency_active = bool(hardware.get("emergency"))
+    kept = [
+        cmd
+        for cmd in hardware["commands"]
+        if cmd.get("requested_at", 0) >= cutoff_ms
+        or (emergency_active and cmd.get("reason") == "emergency_stop")
+    ]
+    hardware["commands"] = kept[-MAX_PENDING_COMMANDS:]
 
 
 def read_sensor_interval(default_interval: int) -> int:
@@ -459,6 +473,7 @@ def post_telemetry(payload: TelemetryPayload):
     if len(hardware["events"]) > 100:
         hardware["events"] = hardware["events"][-100:]
 
+    prune_expired_commands(now_ms)
     return {
         "status": "ok",
         "timestamp": now_ms,
@@ -526,6 +541,7 @@ def post_command(req: CommandRequest):
             detail="Emergency stop is active. Clear emergency stop before starting actuators.",
         )
     now_ms = int(time.time() * 1000)
+    prune_expired_commands(now_ms)
     cmd = {
         "id": str(uuid.uuid4()),
         "actuator": req.actuator,
@@ -534,6 +550,7 @@ def post_command(req: CommandRequest):
         "requested_at": now_ms,
     }
     hardware["commands"].append(cmd)
+    hardware["commands"] = hardware["commands"][-MAX_PENDING_COMMANDS:]
     return {"status": "queued", "command": cmd}
 
 
@@ -564,6 +581,7 @@ def post_emergency(req: EmergencyRequest):
 
 @app.get("/commands")
 def get_commands(peek: bool = Query(default=False)):
+    prune_expired_commands(int(time.time() * 1000))
     cmds = list(hardware["commands"])
     if not peek:
         hardware["commands"].clear()
