@@ -12,13 +12,19 @@ import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
 
+function scoreLabel(result: AnalysisResult) {
+  if (result.kind === 'disease') return 'confidence'
+  return result.source.startsWith('AI model') ? 'confidence score' : 'demo score'
+}
+
 function Result({ result, analyzing = false, analyzingLabel }: { result?: AnalysisResult; analyzing?: boolean; analyzingLabel?: string }) {
   const content = !result ? (
     <EmptyState title="Analysis pending" detail="Analyze a photo or use the latest saved camera snapshot." icon={Leaf} />
   ) : (
     <div className="analysis-result">
       <div><StatusBadge tone={result.attention ? 'warning' : result.score === null ? 'unavailable' : 'normal'}>{result.label}</StatusBadge><small>{dateText(result.at)}</small></div>
-      <p>{result.explanation}</p><p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${result.kind === 'freshness' ? 'freshness score' : 'confidence'}`}</p>
+      <p>{result.explanation}</p>
+      <p className="analysis-score">{result.score === null ? 'Score unavailable' : `${numberText(result.score)}% ${scoreLabel(result)}`}</p>
       <small>{result.source}</small>
     </div>
   )
@@ -257,8 +263,11 @@ export function PlantHealth() {
   const activeDiseasePreview = !state.settings.demo ? previewResults?.disease : undefined
   const freshness = visibleAnalyses.filter(result => result.kind === 'freshness')
   const disease = visibleAnalyses.filter(result => result.kind === 'disease')
-  const freshnessPoints = [...freshness]
-    .filter(result => result.at >= rangeStart(freshnessRange, now) && result.at <= now)
+  const currentFreshness = activeFreshnessPreview ?? freshness[0]
+  const freshnessMetric = currentFreshness ? scoreLabel(currentFreshness) : 'confidence score'
+  // Simulated scores and model confidence measure different things.
+  const freshnessPoints = freshness
+    .filter(result => scoreLabel(result) === freshnessMetric && result.at >= rangeStart(freshnessRange, now) && result.at <= now)
     .reverse()
     .map(result => ({ at: result.at, value: result.score }))
   const diseasePoints = [...disease]
@@ -314,8 +323,8 @@ export function PlantHealth() {
     )}
     <div className="grid-two section-block health-panels">
       <Panel title="Freshness Monitoring" subtitle="Leaf freshness classifications and scores" action={<RangeSelect value={freshnessRange} onChange={setFreshnessRange} />}>
-        <Result result={activeFreshnessPreview ?? freshness[0]} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
-        <TrendChart data={freshnessPoints} label="Freshness score" range={freshnessRange} unit="%" height={175} />
+        <Result result={currentFreshness} analyzing={busy || analyzingSelected || analyzingCapture} analyzingLabel={apiHealth.ok ? 'Running AI freshness analysis…' : 'Running analysis…'} />
+        <TrendChart data={freshnessPoints} label={freshnessMetric === 'confidence score' ? 'Confidence score' : 'Demo score'} range={freshnessRange} unit="%" height={175} />
         <h3 className="subheading">Previous Results</h3><ResultHistory key={`freshness-${analysisFilter}`} results={activeFreshnessPreview ? freshness : freshness.slice(1)} />
       </Panel>
       <Panel
