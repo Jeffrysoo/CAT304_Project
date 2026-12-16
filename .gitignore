@@ -7,3 +7,5 @@ dist/
 __pycache__/
 *.pyc
 *.tsbuildinfo
+.vercel
+.env*

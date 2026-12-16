@@ -20,9 +20,15 @@ import { isSupabaseConfigured, loadSupabaseHydration, markRemoteCommandDispatche
 import { mergeAlert } from '../services/notifications'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
-import { sensorIds, type FarmState, type LiveHardwareSnapshot, type Outcome, type Snapshot } from '../types/farm'
+import { sensorIds, type FarmState, type LiveHardwareSnapshot, type Outcome, type Settings, type Snapshot } from '../types/farm'
 import { FarmContext, type Feedback } from './FarmContext'
 import { mergeSensorSamples, useCloudSensors } from '../hooks/useCloudSensors'
+
+function sharedSettingsJson(settings: Settings): string {
+  const { demo: _demo, ...shared } = settings
+  void _demo
+  return JSON.stringify(shared)
+}
 
 export function FarmProvider({ children, provider = demoProvider }: { children: ReactNode; provider?: Provider }) {
   const cloudSensors = useCloudSensors()
@@ -128,12 +134,12 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
         for (const item of records) syncedRecordIds.current.add(item.id)
         for (const item of alerts) syncedAlertState.current.set(item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`)
         for (const item of snapshots) analyzedSnapshotIds.current.add(item.id)
-        if (hydrated.settings) lastSyncedSettingsJson.current = JSON.stringify(hydrated.settings)
+        if (hydrated.settings) lastSyncedSettingsJson.current = sharedSettingsJson(hydrated.settings)
         const nowMs = Date.now()
         const hydratedRemote = hydrated.liveHardware
         if (hydratedRemote) remoteHardwareRef.current = hydratedRemote
 
-        const nextSettings = hydrated.settings ?? prev.settings
+        const nextSettings = hydrated.settings ? { ...hydrated.settings, demo: prev.settings.demo } : prev.settings
         let nextState: FarmState = {
           ...prev,
           settings: nextSettings,
@@ -154,12 +160,12 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
       unsubscribeRealtime = subscribeToSupabaseRealtime({
         onSettings: incoming => {
-          const json = JSON.stringify(incoming)
+          const json = sharedSettingsJson(incoming)
           if (json === lastSyncedSettingsJson.current) return
           lastSyncedSettingsJson.current = json
           const prev = current.current
-          if (JSON.stringify(prev.settings) === json) return
-          applyState({ ...prev, settings: incoming })
+          if (sharedSettingsJson(prev.settings) === json) return
+          applyState({ ...prev, settings: { ...incoming, demo: prev.settings.demo } })
         },
         onDeviceStatus: snapshot => {
           remoteHardwareRef.current = snapshot
@@ -311,7 +317,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
 
   useEffect(() => {
     if (!isSupabaseConfigured() || !hydratedRef.current) return
-    const json = JSON.stringify(state.settings)
+    const json = sharedSettingsJson(state.settings)
     if (json === lastSyncedSettingsJson.current) return
     const timer = window.setTimeout(() => {
       lastSyncedSettingsJson.current = json

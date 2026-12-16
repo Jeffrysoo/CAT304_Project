@@ -1,5 +1,10 @@
 import type { AnalysisResult, FarmState, Snapshot } from '../types/farm'
 import { makeId } from '../utils/format'
+import { isBrowserAiSupported, predictDiseaseInBrowser, predictFreshnessInBrowser } from './browserAi'
+
+export const HAS_BACKEND_API = Boolean(
+  import.meta.env?.DEV || (import.meta.env?.VITE_DISEASE_API_URL as string | undefined)?.trim(),
+)
 
 export const DISEASE_API_URL = import.meta.env?.DEV
   ? '/api'
@@ -11,9 +16,20 @@ export async function predictFreshnessWithApi(
   now: number,
   signal?: AbortSignal,
 ): Promise<AnalysisResult> {
+  if (!HAS_BACKEND_API && isBrowserAiSupported()) {
+    return predictFreshnessInBrowser(file, filename, now, signal)
+  }
   const form = new FormData()
   form.append('file', file, filename)
-  const response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form, signal })
+  let response: Response
+  try {
+    response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form, signal })
+  } catch (err) {
+    if (!signal?.aborted && isBrowserAiSupported()) {
+      return predictFreshnessInBrowser(file, filename, now, signal)
+    }
+    throw err
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Freshness API error (${response.status}).`)
@@ -60,20 +76,31 @@ export interface DiseaseApiHealth {
 }
 
 export async function checkDiseaseApiHealth(signal?: AbortSignal): Promise<DiseaseApiHealth> {
+  if (!HAS_BACKEND_API) {
+    return isBrowserAiSupported()
+      ? { ok: true, modelName: 'MobileNetV2 (Browser ONNX)', classes: 38 }
+      : { ok: false }
+  }
   try {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 2000)
     if (signal) signal.addEventListener('abort', () => controller.abort(), { once: true })
     try {
       const res = await fetch(`${DISEASE_API_URL}/health`, { signal: controller.signal })
-      if (!res.ok) return { ok: false }
+      if (!res.ok) {
+        return isBrowserAiSupported()
+          ? { ok: true, modelName: 'MobileNetV2 (Browser ONNX)', classes: 38 }
+          : { ok: false }
+      }
       const data = (await res.json()) as { status?: string; model_name?: string; classes?: number }
       return { ok: data.status === 'ok', modelName: data.model_name, classes: data.classes }
     } finally {
       window.clearTimeout(timer)
     }
   } catch {
-    return { ok: false }
+    return isBrowserAiSupported()
+      ? { ok: true, modelName: 'MobileNetV2 (Browser ONNX)', classes: 38 }
+      : { ok: false }
   }
 }
 
@@ -83,10 +110,21 @@ export async function predictDiseaseWithApi(
   now: number,
   signal?: AbortSignal,
 ): Promise<AnalysisResult> {
+  if (!HAS_BACKEND_API && isBrowserAiSupported()) {
+    return predictDiseaseInBrowser(file, filename, now, signal)
+  }
   const form = new FormData()
   form.append('file', file, filename)
 
-  const res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form, signal })
+  let res: Response
+  try {
+    res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form, signal })
+  } catch (err) {
+    if (!signal?.aborted && isBrowserAiSupported()) {
+      return predictDiseaseInBrowser(file, filename, now, signal)
+    }
+    throw err
+  }
   if (!res.ok) {
     const detail = await res.json().catch(() => ({} as { detail?: string }))
     throw new Error(detail.detail ?? `AI API error (${res.status})`)

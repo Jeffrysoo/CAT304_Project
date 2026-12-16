@@ -1,0 +1,61 @@
+{
+  "model": "MobileNetV2",
+  "version": "8.3",
+  "temperature": 1.2059437563129083,
+  "calibration": {
+    "temperature": 1.2059437563129083,
+    "validation_nll_before": 0.47282420008555964,
+    "validation_nll_after": 0.46303598086350334,
+    "validation_ece_after": 0.013493886562170388,
+    "validation_brier_after": 0.21183418174458032
+  },
+  "input_size": [
+    224,
+    224
+  ],
+  "color_mode": "RGB",
+  "num_classes": 38,
+  "class_names_file": "class_names.json",
+  "input_pixel_range": [
+    0,
+    255
+  ],
+  "resize_method": "tf.image.resize_with_pad",
+  "resize_interpolation": "bilinear",
+  "normalization": "MobileNetV2 embedded Rescaling(1/127.5, offset=-1)",
+  "training_sources": [
+    "AI_Challenger",
+    "FGVC7",
+    "FGVC8",
+    "FieldPlant",
+    "IVADL_Tomato",
+    "PlantDoc",
+    "PlantVillage"
+  ],
+  "selection": {
+    "original": {
+      "accuracy": 0.6415730337078651,
+      "macro_f1": 0.754312457877842
+    },
+    "candidate": {
+      "accuracy": 0.849250936329588,
+      "macro_f1": 0.9049420035228821
+    },
+    "accepted": true
+  },
+  "fine_tuning": {
+    "method": "Deep fine-tuning",
+    "backbone_layers_considered_for_unfreezing": 60,
+    "batch_normalization_frozen": true,
+    "initial_learning_rate": 5e-06,
+    "checkpoint_metric": "validation_macro_f1"
+  },
+  "external_evaluation": [
+    "PlantVillage official test",
+    "PlantDoc external test",
+    "verified external dataset test rows"
+  ],
+  "unknown_detection": "No validated OOD detector; confidence/margin are review flags only",
+  "perceptual_hash_audit": true,
+  "split_policy": "official source splits preserved; missing splits randomized per source/class with fixed seed"
+}
