@@ -1,3 +1,4 @@
+//test
 import type { DeviceId, Scenario, SensorDefinition, SensorId, Settings } from '../types/farm'
 
 export const TIMEZONE = 'Asia/Kuala_Lumpur'
