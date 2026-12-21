@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine } from 'lucide-react'
+import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine, Video } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, RangeSelect, StatusBadge } from '../components/kit'
 import type { TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
-import { cameraOnline } from '../services/camera'
-import { checkDiseaseApiHealth, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
+import { cameraOnline, cameraStreamUrl } from '../services/camera'
+import { checkDiseaseApiHealth, HAS_BACKEND_API, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
@@ -231,6 +231,7 @@ function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBu
 export function PlantHealth() {
   const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [stream, setStream] = useState<'off' | 'playing' | 'failed'>('off')
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
   const [analysisFilter, setAnalysisFilter] = useState<'all' | 'live' | 'demo'>('all')
@@ -298,13 +299,21 @@ export function PlantHealth() {
     <PageHeading title="Plant Health" description="Inspect your plants up close, track freshness, and monitor leaf health." />
     <Panel title="Camera Monitoring" subtitle="ESP32-CAM · Live feed and gallery" action={<StatusBadge tone={online ? 'normal' : 'unavailable'}>{online ? 'Online' : 'Offline'}</StatusBadge>}>
       <div className="camera-layout">
-        <CameraPreview snapshot={snapshot} online={online} />
+        {stream === 'playing' ? (
+          <figure className="camera-preview camera-preview--stream">
+            <img src={cameraStreamUrl} alt="Live view from the ESP32-CAM" onError={() => setStream('failed')} />
+          </figure>
+        ) : <CameraPreview snapshot={snapshot} online={online} />}
         <div className="camera-controls">
-          {!online && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
-          <div className="button-row"><Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setSelectedId(null); setPreviewResults(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button></div>
+          {stream === 'failed' && <p className="notice notice--warning" role="alert"><CameraOff size={17} />The live stream is unavailable. Check the camera connection and try again.</p>}
+          {!online && stream === 'off' && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
+          <div className="button-row">
+            <Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setStream('off'); setSelectedId(null); setPreviewResults(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button>
+            {HAS_BACKEND_API && <Button icon={Video} onClick={() => setStream(stream === 'playing' ? 'off' : 'playing')}>{stream === 'playing' ? 'Stop Live Stream' : 'Start Live Stream'}</Button>}
+          </div>
           <form className="form-stack camera-interval" onSubmit={saveInterval}><label>Capture interval (minutes)<input type="number" name="interval" min="1" max="1440" defaultValue={state.settings.cameraInterval} required /></label><Button type="submit">Save Interval</Button></form>
           <h3 className="subheading">Image Gallery</h3>
-          {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={snapshot?.id === item.id} onClick={() => setSelectedId(item.id)}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
+          {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={stream !== 'playing' && snapshot?.id === item.id} onClick={() => { setStream('off'); setSelectedId(item.id) }}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
           <div className="button-row panel-footer">
             <Button icon={ScanLine} variant="primary" disabled={busy || analyzingSelected || analyzingCapture || !snapshot} onClick={() => { void analyzeSelectedSnapshot() }}>Analyze Selected Image</Button>
           </div>

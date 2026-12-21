@@ -21,9 +21,11 @@ import uuid
 
 from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, BeforeValidator, Field
+from starlette.background import BackgroundTask
 
 from sensor_history import SENSOR_TO_DEVICE, sensor_history_worker
 
@@ -51,6 +53,7 @@ HEARTBEAT_TIMEOUT_SEC = float(os.getenv("HEARTBEAT_TIMEOUT_SEC", "30"))
 COMMAND_TTL_SEC = float(os.getenv("COMMAND_TTL_SEC", "60"))
 MAX_PENDING_COMMANDS = 20
 ESP32_CAM_URL = os.getenv("ESP32_CAM_URL", "").strip()
+ESP32_CAM_STREAM_URL = os.getenv("ESP32_CAM_STREAM_URL", "").strip()
 CAMERA_TIMEOUT_SEC = float(os.getenv("CAMERA_TIMEOUT_SEC", "5"))
 
 DEVICE_IDS = (
@@ -657,6 +660,40 @@ def capture_camera_snapshot():
     raise HTTPException(
         status_code=503,
         detail="No live ESP32-CAM snapshot is available. Configure ESP32_CAM_URL or upload a frame to /camera/snapshot.",
+    )
+
+
+@app.get("/camera/stream")
+def stream_camera():
+    if not ESP32_CAM_STREAM_URL:
+        raise HTTPException(status_code=503, detail="ESP32_CAM_STREAM_URL is not configured.")
+
+    try:
+        upstream = urllib.request.urlopen(ESP32_CAM_STREAM_URL, timeout=CAMERA_TIMEOUT_SEC)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise HTTPException(status_code=502, detail="Could not open the ESP32-CAM stream.") from exc
+
+    if upstream.headers.get_content_type() != "multipart/x-mixed-replace" or not upstream.headers.get_param("boundary"):
+        upstream.close()
+        raise HTTPException(status_code=502, detail="ESP32-CAM did not return an MJPEG stream.")
+
+    def stream_frames():
+        with upstream:
+            while True:
+                try:
+                    chunk = upstream.read1(16 * 1024)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                hardware["last_seen"]["camera"] = int(time.time() * 1000)
+                yield chunk
+
+    return StreamingResponse(
+        stream_frames(),
+        media_type=upstream.headers["Content-Type"],
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(upstream.close),
     )
 
 

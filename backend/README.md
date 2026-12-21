@@ -47,6 +47,10 @@ To verify with your ESP32, open **Live Mode → Environment** and check the **So
 .\backend\.venv\Scripts\python.exe -B -m unittest discover -s backend -v
 ```
 
+### Live camera stream
+
+Set `ESP32_CAM_STREAM_URL` in `backend/.env.local` to the camera's MJPEG URL (typically `http://<camera-ip>:81/stream`). Restart FastAPI, then select **Start Live Stream** in **Plant Health**.
+
 ## Save sensor history to Supabase
 
 The ESP32 can keep posting readings every five seconds. FastAPI serves those readings immediately and saves a snapshot of fresh readings to the existing `sensor_readings` table every 60 seconds by default. The History and Environment charts load saved history from Supabase when the web app opens, and Live Mode continues to plot readings from FastAPI as they arrive.

@@ -188,6 +188,7 @@ p.muted + .button, .button-row + p.muted, .inline-status + .muted { margin-top: 
 .camera-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
 .camera-preview--compact { height: 169px; }
 .camera-preview--alternate img { object-position: 88% 58%; }
+.camera-preview--stream img { object-fit: contain; object-position: center; }
 .camera-tag { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; background: #183a29e8; border: 1px solid #ffffff44; color: white; border-radius: 99px; padding: 5px 8px; font-size: .68rem; font-weight: 645; }
 .camera-tag > span { width: 6px; height: 6px; border-radius: 50%; background: #b6e8a5; }
 .camera-preview figcaption { position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 7px; padding: 13px 12px 8px; background: linear-gradient(0deg, #10251ce8, #10251c35); color: white; font-size: .73rem; font-weight: 580; }
