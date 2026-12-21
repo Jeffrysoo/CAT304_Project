@@ -6,6 +6,7 @@ import { DISEASE_API_URL } from './diseaseApi'
 import { record } from './history'
 
 export const cameraOnline = (state: FarmState) => deviceConnection(state, 'camera') === 'online'
+export const cameraStreamUrl = `${DISEASE_API_URL.replace(/\/+$/, '')}/camera/stream`
 export interface CameraProvider {
   capture(state: FarmState, now: number, source?: 'Manual control' | 'Automation'): Outcome
   refresh(state: FarmState, now: number): Outcome
