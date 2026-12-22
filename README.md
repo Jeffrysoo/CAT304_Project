@@ -4,7 +4,9 @@ Grow smarter, naturally.
 
 HarvestGuard is a responsive smart farm monitoring and automation web application. It has an optional IoT hardware and a **Supabase** cloud sync to support both **Live Mode** (real ESP32 sensors, actuators, and ESP32-CAM hardware) and **Demo Mode** (full farm simulation).
 
-The backend contains two trained **MobileNetV2** AI models, **Plant Disease Detection** (`38` PlantVillage classes across `14` crops) and **Plant Freshness Classification** (`Fresh`, `Not so fresh`, `Wilting`), and automatically falls back to local analysis in Demo Mode if the AI backend is offline.
+HarvestGuard uses **MobileNetV2** for plant disease detection (`38` PlantVillage classes across `14` crops) and **DINOv2** for plant freshness classification (`Fresh`, `Wilting`). When FastAPI is unconfigured or unreachable, supported browsers can run the models locally with ONNX Runtime.
+
+The browser freshness model uses Meta's DINOv2 Small encoder ([license](public/models/DINOv2-LICENSE.txt)) and a two-class classifier. Its first download is approximately 86.5 MB.
 
 ## Prerequisites
 
@@ -86,7 +88,7 @@ Both `.env.local` and `backend/.env.local` are gitignored so secret keys stay ou
 - **Environment**: Per-sensor charts, range statistics, configurable target thresholds, and a **Sensor Simulator** (Demo Mode) for manual, automatic, invalid, missing, or stale readings.
 - **Plant Health**:
   - **Camera Monitoring**: `Capture and Analyze` (uses real ESP32-CAM in Live Mode, falls back to demo camera in Demo Mode), periodic automatic capture, snapshot gallery, and `Analyze Selected Image`. Every captured and uploaded image runs **both** Freshness AI and Disease AI.
-  - **Freshness Monitoring & Disease Monitoring**: Live MobileNetV2 predictions (with offline fallback in Demo Mode), confidence trend charts, previous results, and Live Mode filtering (only real/live results are shown in Live Mode).
+  - **Freshness Monitoring & Disease Monitoring**: DINOv2 freshness and MobileNetV2 disease predictions, confidence trend charts, previous results, and Live Mode filtering (only real/live results are shown in Live Mode).
   - **Image Upload**: Drag-and-drop, file picker (JPEG/PNG/WebP), and `Ctrl+V` clipboard paste with preview confirmation. Uploaded images default to simulated/demo data, with a button to add them as real/live data.
 - **Automation**: Automatic irrigation rules, weather-aware rain postponement (syncing up to 7-day forecast configuration to the ESP32 for edge decision-making), manual controls with confirmation, automatic timeout, cooldown, real-hardware Emergency Stop, and automatic button disabling when actuators or the controller are offline.
 - **Weather**: Live Open-Meteo hourly and 7-day forecasts (with location search and Malaysian city presets) plus a **Forecast Simulator** (`Normal Forecast`, `Sunny`, `Rain Expected`, `Forecast Unavailable`, `Outdated Forecast`).
@@ -114,7 +116,7 @@ When Supabase is configured, settings (`settings`), live and historical sensor r
 | Soil, climate, light, reservoir sensors | Real ESP32 telemetry via FastAPI + Supabase logging at Reading Interval, plus Demo Mode simulator (5 sensors) | Additional soil nutrients (NPK/pH) and multi-zone probes |
 | Camera | Real ESP32-CAM live capture & heartbeat via FastAPI + Supabase Storage, plus Demo Mode bundled snapshots | Live video streaming and multi-angle cameras |
 | Disease detection | Trained MobileNetV2 (`38` PlantVillage classes) served by FastAPI (`/predict`), with Demo Mode offline fallback | Cloud/edge deployment and crop-specific fine-tuned models |
-| Freshness monitoring | Trained MobileNetV2 wilting model (`Fresh`, `Not so fresh`, `Wilting`) served by FastAPI (`/freshness/predict`), runs on all captures & uploads | Multi-crop freshness grading and ripeness stages |
+| Freshness monitoring | DINOv2 (`Fresh`, `Wilting`) served by FastAPI (`/freshness/predict`) with a matching browser fallback (`public/models/freshness.onnx`) | Multi-crop freshness grading and ripeness stages |
 | Weather | Live Open-Meteo hourly & 7-day forecasts with location search, 7-day rain-hold config synced to ESP32, offline fallback & simulator | Hyper-local on-farm weather station integration |
 | Irrigation | Real ESP32 actuator commands, Emergency Stop, remote command queue via Supabase, weather-aware edge config, plus Demo Mode simulation | Calibrated flow-meter feedback sensor |
 | Persistence & multi-instance sync | Supabase PostgreSQL, Storage, and Realtime multi-instance sync, with `localStorage` fallback | Multi-user authentication, role-based access, and external push/email/SMS alerts |

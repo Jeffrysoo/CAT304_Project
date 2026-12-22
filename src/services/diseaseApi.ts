@@ -1,6 +1,6 @@
 import type { AnalysisResult, FarmState, Snapshot } from '../types/farm'
 import { makeId } from '../utils/format'
-import { isBrowserAiSupported, predictDiseaseInBrowser, predictFreshnessInBrowser } from './browserAi'
+import { FRESHNESS_LABELS, isBrowserAiSupported, predictDiseaseInBrowser, predictFreshnessInBrowser } from './browserAi'
 
 export const HAS_BACKEND_API = Boolean(
   import.meta.env?.PROD ? (import.meta.env?.VITE_DISEASE_API_URL as string | undefined)?.trim() : true,
@@ -35,7 +35,7 @@ export async function predictFreshnessWithApi(
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Freshness API error (${response.status}).`)
   }
   const { label, confidence } = await response.json() as { label: string; confidence: number }
-  if (!['Fresh', 'Not so fresh', 'Wilting'].includes(label) || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+  if (!FRESHNESS_LABELS.includes(label) || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
     throw new Error('The freshness model returned an unexpected result.')
   }
   const attention = label !== 'Fresh'

@@ -43,7 +43,7 @@ MODEL_CONFIG_PATH = Path(
 )
 
 FRESHNESS_MODEL_PATH = Path(
-    os.getenv("FRESHNESS_MODEL_PATH", DEFAULT_MODEL_DIR / "wilting_mobilenetv2.keras")
+    os.getenv("FRESHNESS_MODEL_PATH", DEFAULT_MODEL_DIR / "wilting_dinov2.keras")
 )
 
 DEFAULT_CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.70"))
@@ -67,8 +67,7 @@ DEVICE_IDS = (
 )
 
 FRESHNESS_INPUT_SIZE = (160, 160)
-# Output order of the CAT304 wilting notebook's labels.json export.
-FRESHNESS_LABELS = ("Fresh", "Not so fresh", "Wilting")
+FRESHNESS_LABELS = ("Fresh", "Wilting")
 
 logger = logging.getLogger(__name__)
 state: dict = {}
@@ -225,11 +224,17 @@ async def lifespan(app: FastAPI):
     if FRESHNESS_MODEL_PATH.is_file():
         try:
             freshness_model = keras.saving.load_model(FRESHNESS_MODEL_PATH, compile=False)
+            if freshness_model.name == "harvestguard_wilt_binary_compat":
+                # Use the trained softmax before the legacy adapter inserts an unused middle score.
+                freshness_model = keras.Model(
+                    freshness_model.input, freshness_model.get_layer("wilt_probabilities").output,
+                    name="DINOv2",
+                )
             if (
                 freshness_model.input_shape[1:] != (*FRESHNESS_INPUT_SIZE, 3)
                 or freshness_model.output_shape[1:] != (len(FRESHNESS_LABELS),)
             ):
-                raise ValueError("Expected the CAT304 160 × 160 RGB, three-grade checkpoint.")
+                raise ValueError("Expected a 160 × 160 RGB freshness model with two outputs.")
             freshness_model(np.zeros((1, *FRESHNESS_INPUT_SIZE, 3), dtype=np.float32), training=False)
             state["freshness_model"] = freshness_model
         except Exception:

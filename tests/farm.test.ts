@@ -186,7 +186,7 @@ test('predictSnapshotWithApi sends captured snapshot image to freshness and dise
       return new Response(new Blob(['webp-bytes'], { type: 'image/webp' }), { status: 200 })
     }
     if (url.endsWith('/freshness/predict')) {
-      return new Response(JSON.stringify({ label: 'Not so fresh', confidence: 0.87 }), {
+      return new Response(JSON.stringify({ label: 'Wilting', confidence: 0.87 }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -209,7 +209,7 @@ test('predictSnapshotWithApi sends captured snapshot image to freshness and dise
     const freshnessResult = results.find(item => item.kind === 'freshness')
     const diseaseResult = results.find(item => item.kind === 'disease')
     assert.ok(freshnessResult)
-    assert.equal(freshnessResult.label, 'Not so fresh')
+    assert.equal(freshnessResult.label, 'Wilting')
     assert.equal(freshnessResult.score, 87)
     assert.equal(freshnessResult.attention, true)
     assert.equal(freshnessResult.source, 'AI model · botanical-hero.webp')
@@ -221,7 +221,7 @@ test('predictSnapshotWithApi sends captured snapshot image to freshness and dise
     assert.equal(diseaseResult.source, 'AI model · botanical-hero.webp')
 
     const updated = applyAnalysisResults(farm, results, start + 1500, 'AI model')
-    assert.equal(updated.analyses.find(item => item.kind === 'freshness')?.label, 'Not so fresh')
+    assert.equal(updated.analyses.find(item => item.kind === 'freshness')?.label, 'Wilting')
     assert.equal(updated.analyses.find(item => item.kind === 'disease')?.label, 'Tomato · Early blight')
     assert.ok(updated.records.some(row => row.type === 'freshness' && row.source === 'AI model'))
     assert.ok(updated.records.some(row => row.type === 'disease' && row.source === 'AI model'))

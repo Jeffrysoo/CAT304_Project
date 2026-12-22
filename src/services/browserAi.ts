@@ -4,7 +4,7 @@ import { makeId } from '../utils/format'
 
 const ORT_WASM_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
 const DEFAULT_CONF_THRESHOLD = 0.70
-const FRESHNESS_LABELS = ['Fresh', 'Not so fresh', 'Wilting'] as const
+export const FRESHNESS_LABELS: readonly string[] = ['Fresh', 'Wilting']
 
 interface ModelConfig {
   temperature?: number
@@ -77,7 +77,7 @@ async function getFreshnessSession(): Promise<InferenceSession> {
   if (!freshnessSessionPromise) {
     freshnessSessionPromise = getOrt()
       .then(ort =>
-        ort.InferenceSession.create(modelAssetUrl('models/freshness.onnx'), {
+        ort.InferenceSession.create(modelAssetUrl('models/freshness.onnx?v=4c8d2e25'), {
           executionProviders: ['wasm'],
         }),
       )
@@ -312,17 +312,13 @@ export async function predictFreshnessInBrowser(
   checkAborted(signal)
 
   const scores = out[outputName].data as Float32Array
-  let best = 0
-  for (let i = 1; i < scores.length; i++) {
-    if (scores[i] > scores[best]) best = i
-  }
-
-  const label = FRESHNESS_LABELS[best]
-  const confidence = scores[best]
-  if (!label || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+  if (scores.length !== FRESHNESS_LABELS.length || !scores.every(score => score >= 0 && score <= 1)) {
     throw new Error('The freshness model returned an unexpected result.')
   }
 
+  const best = scores[1] > scores[0] ? 1 : 0
+  const label = FRESHNESS_LABELS[best]
+  const confidence = scores[best]
   const attention = label !== 'Fresh'
   const score = Math.round(confidence * 1000) / 10
   return {
