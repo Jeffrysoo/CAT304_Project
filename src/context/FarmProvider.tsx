@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SENSORS } from '../data/farm'
 import { analyze, applyAnalysisResults } from '../services/analysis'
-import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
+import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, isSnapshotDeleted, removeSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, HAS_BACKEND_API, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
 import {
@@ -124,7 +124,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           return [...map.values()].slice(0, max)
         }
         const analyses = mergeById(hydrated.analyses, prev.analyses, 150).sort((a, b) => b.at - a.at)
-        const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
+        const remoteSnapshots = hydrated.snapshots.filter(item => !isSnapshotDeleted(prev, item.id))
+        const snapshots = mergeById(remoteSnapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
         const alertMap = new Map(prev.alerts.map(item => [item.id, item]))
         for (const item of hydrated.alerts) alertMap.set(item.id, mergeAlert(alertMap.get(item.id), item))
         const alerts = [...alertMap.values()].sort((a, b) => b.at - a.at).slice(0, 1000)
@@ -186,8 +187,9 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           applyState({ ...prev, analyses: upsertById(prev.analyses, item, 150) })
         },
         onSnapshot: item => {
-          analyzedSnapshotIds.current.add(item.id)
           const prev = current.current
+          if (isSnapshotDeleted(prev, item.id)) return
+          analyzedSnapshotIds.current.add(item.id)
           applyState({ ...prev, snapshots: upsertById(prev.snapshots, item, 24) })
         },
         onAlert: item => {
@@ -374,6 +376,14 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     setNow(at)
     notify(result.message, result.ok)
   }
+  const deleteSnapshot = (id: string) => {
+    const prev = current.current
+    const snapshot = prev.snapshots.find(item => item.id === id)
+    if (!snapshot) return
+    applyState(removeSnapshot(prev, id))
+    if (snapshot.imageUrl?.startsWith('blob:')) URL.revokeObjectURL(snapshot.imageUrl)
+    notify('Image deleted from this gallery.')
+  }
   const captureAndAnalyze = useCallback(async () => {
     if (!cameraOnline(current.current)) {
       notify('The camera is currently unavailable.', false)
@@ -454,6 +464,6 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   }, [state, cloudSensors.samples, cloudSensors.latest])
   return <FarmContext.Provider value={{
     state: visibleState, cloudSensors, now, provider, feedback, apiHealth, setApiHealth,
-    analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
+    analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, deleteSnapshot, change, run, notify, dismiss, persistenceError,
   }}>{children}</FarmContext.Provider>
 }

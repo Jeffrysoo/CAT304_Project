@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'
 import { analyze, applyAnalysisResults } from '../src/services/analysis'
-import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera } from '../src/services/camera'
+import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, demoCamera, isSnapshotDeleted, removeSnapshot } from '../src/services/camera'
 import { deviceConnection } from '../src/services/devices'
 import { applyLiveHardware, buildHardwareConfig, hasOnlineLiveDevice, isFreshLiveSnapshot, sendEmergencyStop, snapshotFromSensorSample } from '../src/services/hardwareApi'
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
@@ -628,6 +628,22 @@ test('entries saved by the removed fertilizer dispenser stay hidden in Demo and 
     assert.ok(!visible.records.some(row => row.id === 'old-dose'))
     assert.deepEqual(visible.alerts.filter(alert => alert.title === 'Old alert').map(alert => alert.key), ['live-device-pump'])
   }
+})
+
+test('deleting a snapshot preserves other images and remembers deleted live images after restart', () => {
+  const farm = addLiveSnapshot(createFarm(start), 'https://example.supabase.co/snap.jpg', 'capture.jpg', start + 1000)
+  const [live, demo, ...others] = farm.snapshots
+  const withoutLive = removeSnapshot(farm, live.id)
+  const restarted = restartFarm(JSON.parse(JSON.stringify(withoutLive)), start + 2000)
+
+  assert.deepEqual(restarted.snapshots.map(item => item.id), [demo, ...others].map(item => item.id))
+  assert.equal(isSnapshotDeleted(restarted, live.id), true)
+  assert.equal(removeSnapshot(restarted, live.id), restarted)
+
+  const withoutDemo = removeSnapshot(restarted, demo.id)
+  assert.deepEqual(withoutDemo.snapshots.map(item => item.id), others.map(item => item.id))
+  assert.equal(isSnapshotDeleted(withoutDemo, demo.id), false)
+  assert.equal(withoutDemo.records, restarted.records)
 })
 
 test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts hardware emergency state', async () => {

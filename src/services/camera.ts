@@ -7,6 +7,21 @@ import { record } from './history'
 
 export const cameraOnline = (state: FarmState) => deviceConnection(state, 'camera') === 'online'
 export const cameraStreamUrl = `${DISEASE_API_URL.replace(/\/+$/, '')}/camera/stream`
+
+export function isSnapshotDeleted(state: FarmState, id: string): boolean {
+  return state.deletedSnapshotIds?.includes(id) ?? false
+}
+
+export function removeSnapshot(state: FarmState, id: string): FarmState {
+  const snapshot = state.snapshots.find(item => item.id === id)
+  if (!snapshot) return state
+  const updated = { ...state, snapshots: state.snapshots.filter(item => item.id !== id) }
+  if (snapshot.live && !isSnapshotDeleted(state, id)) {
+    updated.deletedSnapshotIds = [...(state.deletedSnapshotIds ?? []), id]
+  }
+  return updated
+}
+
 export interface CameraProvider {
   capture(state: FarmState, now: number, source?: 'Manual control' | 'Automation'): Outcome
   refresh(state: FarmState, now: number): Outcome

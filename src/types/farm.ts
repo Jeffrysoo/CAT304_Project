@@ -71,6 +71,7 @@ export interface LiveHardwareSnapshot {
 export interface FarmState {
   version: 1; settings: Settings; sensors: Record<SensorId, SensorReading>; devices: Record<DeviceId, Device>
   samples: SensorSample[]; snapshots: Snapshot[]; analyses: AnalysisResult[]; alerts: Alert[]; records: HistoryRecord[]
+  deletedSnapshotIds?: string[]
   weather: { mode: 'normal' | 'sunny' | 'rain' | 'unavailable' | 'stale'; updatedAt: number; live?: Forecast | null }
   liveHardware?: LiveHardwareSnapshot | null
   pump: ActuatorRun | null; lastWatering: number | null

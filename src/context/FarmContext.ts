@@ -15,6 +15,7 @@ export const FarmContext = createContext<{
   setApiHealth(next: DiseaseApiHealth): void
   analyzingCapture: boolean
   captureAndAnalyze(): Promise<void>
+  deleteSnapshot(id: string): void
   change(operation: (state: FarmState, now: number) => FarmState, message?: string): void
   run(operation: (state: FarmState, now: number) => Outcome): void
   notify(message: string, ok?: boolean): void
