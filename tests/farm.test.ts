@@ -644,6 +644,10 @@ test('deleting a snapshot preserves other images and remembers deleted live imag
   assert.deepEqual(withoutDemo.snapshots.map(item => item.id), others.map(item => item.id))
   assert.equal(isSnapshotDeleted(withoutDemo, demo.id), false)
   assert.equal(withoutDemo.records, restarted.records)
+
+  const missedUpload = removeSnapshot(withoutDemo, 'pending-shared-id', true)
+  assert.equal(isSnapshotDeleted(missedUpload, 'pending-shared-id'), true)
+  assert.equal(missedUpload.snapshots, withoutDemo.snapshots)
 })
 
 test('captureLiveCameraSnapshot stores live snapshot and sendEmergencyStop posts hardware emergency state', async () => {

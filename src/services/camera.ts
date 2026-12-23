@@ -1,5 +1,5 @@
 import { MINUTE } from '../data/farm'
-import type { FarmState, Outcome } from '../types/farm'
+import type { FarmState, Outcome, Snapshot } from '../types/farm'
 import { makeId } from '../utils/format'
 import { deviceConnection } from './devices'
 import { DISEASE_API_URL } from './diseaseApi'
@@ -9,17 +9,30 @@ export const cameraOnline = (state: FarmState) => deviceConnection(state, 'camer
 export const cameraStreamUrl = `${DISEASE_API_URL.replace(/\/+$/, '')}/camera/stream`
 
 export function isSnapshotDeleted(state: FarmState, id: string): boolean {
-  return state.deletedSnapshotIds?.includes(id) ?? false
+  return state.deletedSharedSnapshotIds?.includes(id) ?? false
 }
 
-export function removeSnapshot(state: FarmState, id: string): FarmState {
+export function removeSnapshot(state: FarmState, id: string, shared = false): FarmState {
   const snapshot = state.snapshots.find(item => item.id === id)
-  if (!snapshot) return state
-  const updated = { ...state, snapshots: state.snapshots.filter(item => item.id !== id) }
-  if (snapshot.live && !isSnapshotDeleted(state, id)) {
-    updated.deletedSnapshotIds = [...(state.deletedSnapshotIds ?? []), id]
+  const rememberDeletion = (shared || snapshot?.live) && !isSnapshotDeleted(state, id)
+  if (!snapshot && !rememberDeletion) return state
+  return {
+    ...state,
+    snapshots: snapshot ? state.snapshots.filter(item => item.id !== id) : state.snapshots,
+    deletedSharedSnapshotIds: rememberDeletion ? [...(state.deletedSharedSnapshotIds ?? []), id] : state.deletedSharedSnapshotIds,
   }
-  return updated
+}
+
+export async function deleteSharedSnapshot(snapshot: Snapshot): Promise<void> {
+  const query = new URLSearchParams({ filename: snapshot.filename ?? 'esp32-capture.jpg' })
+  const res = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/camera/snapshots/${encodeURIComponent(snapshot.id)}?${query}`, {
+    method: 'DELETE',
+    headers: { 'X-HarvestGuard-Action': 'delete-snapshot' },
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (res.status === 204) return
+  const body = await res.json().catch(() => null)
+  throw new Error(typeof body?.detail === 'string' ? body.detail : 'Could not delete the shared image. Check the local backend and try again.')
 }
 
 export interface CameraProvider {

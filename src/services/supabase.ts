@@ -4,6 +4,10 @@ import type { Alert, AnalysisResult, HistoryRecord, LiveHardwareSnapshot, Settin
 export const FARM_ID = 'default'
 const SNAPSHOT_BUCKET = 'plant-snapshots'
 
+export function isCloudSnapshot(snapshot: Snapshot): boolean {
+  return snapshot.imageUrl?.includes(`/storage/v1/object/public/${SNAPSHOT_BUCKET}/`) ?? false
+}
+
 let client: SupabaseClient | null = null
 
 function getCredentials(): { url: string; key: string } | null {
@@ -148,6 +152,8 @@ export interface SupabaseRealtimeHandlers {
   onRemoteCommand?(cmd: RemoteCommand): void
   onAnalysis(item: AnalysisResult): void
   onSnapshot(item: Snapshot): void
+  onSnapshotDeleted(id: string): void
+  onSubscribed(): void
   onAlert(item: Alert): void
   onRecord(item: HistoryRecord): void
 }
@@ -170,6 +176,9 @@ export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers):
       const row = payload.new as Record<string, unknown> | null
       if (row?.id) handlers.onSnapshot(mapSnapshotRow(row))
     })
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'images' }, payload => {
+      if (typeof payload.old.id === 'string') handlers.onSnapshotDeleted(payload.old.id)
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'alerts', filter: `farm_id=eq.${FARM_ID}` }, payload => {
       const row = payload.new as Record<string, unknown> | null
       if (row?.id) handlers.onAlert(mapAlertRow(row))
@@ -188,11 +197,22 @@ export function subscribeToSupabaseRealtime(handlers: SupabaseRealtimeHandlers):
         handlers.onRemoteCommand(mapCommandRow(row))
       }
     })
-    .subscribe()
+    .subscribe(status => {
+      if (status === 'SUBSCRIBED') handlers.onSubscribed()
+    })
 
   return () => {
     void supabase.removeChannel(channel)
   }
+}
+
+export async function findDeletedCloudSnapshots(ids: string[], signal: AbortSignal): Promise<string[]> {
+  const supabase = getSupabaseClient()
+  if (!supabase || ids.length === 0) return []
+  const { data, error } = await supabase.from('images').select('id').eq('farm_id', FARM_ID).in('id', ids).abortSignal(signal)
+  if (error || !data) return []
+  const existing = new Set(data.map(row => row.id))
+  return ids.filter(id => !existing.has(id))
 }
 
 export async function saveFarmSettingsToSupabase(settings: Settings): Promise<void> {
@@ -258,7 +278,10 @@ export async function uploadSnapshotToSupabase(blob: Blob, snapshot: Pick<Snapsh
       },
       { onConflict: 'id' },
     )
-    if (rowError) console.warn('Supabase snapshot metadata error:', rowError.message)
+    if (rowError) {
+      console.warn('Supabase snapshot metadata error:', rowError.message)
+      return null
+    }
     return publicUrl
   } catch (err) {
     console.warn('Supabase snapshot upload failed:', err)

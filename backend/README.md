@@ -51,6 +51,8 @@ To verify with your ESP32, open **Live Mode → Environment** and check the **So
 
 Set `ESP32_CAM_STREAM_URL` in `backend/.env.local` to the camera's MJPEG URL (typically `http://<camera-ip>:81/stream`). Restart FastAPI, then select **Start Live Stream** in **Plant Health**.
 
+To delete a shared capture, use **Delete Image** in Plant Health on the gateway PC. The backend uses the existing `SUPABASE_URL` and `SUPABASE_SECRET_KEY` settings to remove the image file and gallery entry. Other dashboards using the same Supabase project receive the change through Realtime when the `images` table is in the `supabase_realtime` publication. Reloading a dashboard also checks its cached images for deletions.
+
 ## Save sensor history to Supabase
 
 The ESP32 can keep posting readings every five seconds. FastAPI serves those readings immediately and saves a snapshot of fresh readings to the existing `sensor_readings` table every 60 seconds by default. The History and Environment charts load saved history from Supabase when the web app opens, and Live Mode continues to plot readings from FastAPI as they arrive.

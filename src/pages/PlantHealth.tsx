@@ -9,7 +9,7 @@ import { analyze, applyAnalysisResults } from '../services/analysis'
 import { cameraOnline, cameraStreamUrl } from '../services/camera'
 import { checkDiseaseApiHealth, HAS_BACKEND_API, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings, demoImageInput } from '../services/farm'
-import { isSupabaseConfigured } from '../services/supabase'
+import { isCloudSnapshot, isSupabaseConfigured } from '../services/supabase'
 import type { AnalysisInput, AnalysisResult, Snapshot } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
 
@@ -233,6 +233,7 @@ export function PlantHealth() {
   const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze, deleteSnapshot } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Snapshot | null>(null)
+  const [deletingSnapshot, setDeletingSnapshot] = useState(false)
   const [stream, setStream] = useState<'off' | 'playing' | 'failed'>('off')
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
@@ -318,21 +319,24 @@ export function PlantHealth() {
           {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={stream !== 'playing' && snapshot?.id === item.id} onClick={() => { setStream('off'); setSelectedId(item.id) }}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
           <div className="button-row panel-footer">
             <Button icon={ScanLine} variant="primary" disabled={busy || analyzingSelected || analyzingCapture || !snapshot} onClick={() => { void analyzeSelectedSnapshot() }}>Analyze Selected Image</Button>
-            {snapshot && stream !== 'playing' && <Button icon={Trash2} disabled={analyzingSelected || analyzingCapture} onClick={() => setPendingDelete(snapshot)}>Delete Image</Button>}
+            {snapshot && stream !== 'playing' && <Button icon={Trash2} disabled={deletingSnapshot || analyzingSelected || analyzingCapture} onClick={() => setPendingDelete(snapshot)}>{deletingSnapshot ? 'Deleting Image…' : 'Delete Image'}</Button>}
           </div>
         </div>
       </div>
     </Panel>
     {pendingDelete && <ConfirmationDialog
       title="Delete captured image?"
-      description={`Remove the image captured on ${dateText(pendingDelete.at)} from this browser’s gallery.${pendingDelete.live && isSupabaseConfigured() ? ' Any shared copy in Supabase can still be viewed on other devices.' : ''}`}
+      description={`Permanently delete the image captured on ${dateText(pendingDelete.at)} from ${isCloudSnapshot(pendingDelete) || (pendingDelete.live && isSupabaseConfigured()) ? 'the shared gallery on all devices' : 'this browser’s gallery'}?`}
       confirmLabel="Delete Image"
       danger
       onCancel={() => setPendingDelete(null)}
       onConfirm={() => {
-        deleteSnapshot(pendingDelete.id)
-        setSelectedId(null)
+        const id = pendingDelete.id
         setPendingDelete(null)
+        setDeletingSnapshot(true)
+        void deleteSnapshot(id).then(deleted => {
+          if (deleted) setSelectedId(selected => selected === id ? null : selected)
+        }).finally(() => setDeletingSnapshot(false))
       }}
     />}
     <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check leaf freshness and disease" className="section-block">

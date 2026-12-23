@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Path as ApiPath, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 import numpy as np
@@ -28,6 +28,7 @@ from pydantic import BaseModel, BeforeValidator, Field
 from starlette.background import BackgroundTask
 
 from sensor_history import SENSOR_TO_DEVICE, sensor_history_worker
+from snapshot_storage import delete_shared_snapshot
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_DIR = APP_DIR / "model"
@@ -251,15 +252,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="HarvestGuard - Plant Disease Inference API", lifespan=lifespan)
 
+LOCAL_APP_ORIGINS = [
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:4173",
+    "http://localhost:4173",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-        "http://127.0.0.1:4173",
-        "http://localhost:4173",
-    ],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_origins=LOCAL_APP_ORIGINS,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["X-Capture-Timestamp", "X-Capture-Filename"],
 )
@@ -666,6 +669,29 @@ def capture_camera_snapshot():
         status_code=503,
         detail="No live ESP32-CAM snapshot is available. Configure ESP32_CAM_URL or upload a frame to /camera/snapshot.",
     )
+
+
+@app.delete("/camera/snapshots/{snapshot_id}", status_code=204)
+def delete_camera_snapshot(
+    request: Request,
+    snapshot_id: Annotated[str, ApiPath(pattern=r"^image-[0-9]+-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")],
+    filename: Annotated[str, Query(min_length=1, max_length=200)] = "esp32-capture.jpg",
+):
+    if (
+        not request.client or request.client.host not in {"127.0.0.1", "::1"}
+        or request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or request.headers.get("origin") not in LOCAL_APP_ORIGINS
+        or request.headers.get("x-harvestguard-action") != "delete-snapshot"
+    ):
+        raise HTTPException(status_code=403, detail="Delete shared images from HarvestGuard on the gateway PC.")
+
+    try:
+        delete_shared_snapshot(snapshot_id, filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=502, detail="Supabase could not delete the shared image. Try again.") from exc
+    return Response(status_code=204)
 
 
 @app.get("/camera/stream")
