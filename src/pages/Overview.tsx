@@ -11,18 +11,17 @@ import { ManualConfirmation } from '../components/ManualConfirmation'
 import { useFarm } from '../hooks/useFarm'
 import { SENSORS, type TimeRange } from '../data/farm'
 import { sensorIds, type SensorId } from '../types/farm'
-import { analyze, applyAnalysisResults } from '../services/analysis'
+import { applyAnalysisResults } from '../services/analysis'
 import { cameraOnline } from '../services/camera'
 import { deviceConnection } from '../services/devices'
 import { predictSnapshotWithApi } from '../services/diseaseApi'
-import { demoImageInput } from '../services/farm'
 import { irrigationDecision } from '../services/irrigation'
 import { actuatorState } from '../services/safety'
 import { displayedSensorReading } from '../services/sensors'
 import { dateText, numberText, since } from '../utils/format'
 
 export function Overview() {
-  const { state, cloudSensors, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
+  const { state, cloudSensors, now, notify, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const { pending, setPending, execute, decision } = useActuator()
   const [showDemo, setShowDemo] = useState(false)
   const [analyzingPlant, setAnalyzingPlant] = useState(false)
@@ -51,7 +50,7 @@ export function Overview() {
       change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', Boolean(snapshot.live)), 'AI plant health analysis complete.')
     } catch {
       setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+      notify('AI analysis failed. No new result was generated.')
     } finally {
       setAnalyzingPlant(false)
     }

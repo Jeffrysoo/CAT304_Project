@@ -6,10 +6,10 @@ import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, RangeSelect, StatusBadge } from '../components/kit'
 import type { TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
-import { analyze, applyAnalysisResults } from '../services/analysis'
+import { applyAnalysisResults } from '../services/analysis'
 import { cameraOnline, cameraStreamUrl } from '../services/camera'
 import { checkDiseaseApiHealth, HAS_BACKEND_API, predictSnapshotWithApi } from '../services/diseaseApi'
-import { changeSettings, demoImageInput } from '../services/farm'
+import { changeSettings } from '../services/farm'
 import { isCloudSnapshot, isSupabaseConfigured } from '../services/supabase'
 import type { AnalysisInput, AnalysisResult, Snapshot } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
@@ -288,7 +288,7 @@ function ImageUpload({ busy, setBusy, preview, setPreview, onPreviewResults, onI
     } catch {
       if (revision === analysisRevision.current && (!job.signal.aborted || job.signal.reason === 'timeout')) {
         setApiHealth({ ok: false })
-        setError('Analysis unavailable. Check the local model server and try again.')
+        setError('AI analysis failed. No new result was generated.')
       }
     } finally {
       window.clearTimeout(timer)
@@ -328,7 +328,7 @@ function ImageUpload({ busy, setBusy, preview, setPreview, onPreviewResults, onI
 }
 
 export function PlantHealth() {
-  const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze, deleteSnapshot } = useFarm()
+  const { state, now, notify, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze, deleteSnapshot } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Snapshot | null>(null)
   const [deletingSnapshot, setDeletingSnapshot] = useState(false)
@@ -411,8 +411,7 @@ export function PlantHealth() {
       setPendingSlots({ freshness: false, disease: false })
     } catch {
       setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
-      setPendingSlots({ freshness: false, disease: false })
+      notify('AI analysis failed. No new result was generated.')
     } finally {
       setAnalyzingSelected(false)
     }

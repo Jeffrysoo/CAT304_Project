@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SENSORS } from '../data/farm'
-import { analyze, applyAnalysisResults } from '../services/analysis'
+import { applyAnalysisResults } from '../services/analysis'
 import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, deleteSharedSnapshot, isSnapshotDeleted, removeSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, HAS_BACKEND_API, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
-import { createFarm, demoImageInput, restartFarm, selectVisibleFarmState } from '../services/farm'
+import { createFarm, restartFarm, selectVisibleFarmState } from '../services/farm'
 import {
   applyLiveHardware,
   fetchHardwareTelemetry,
@@ -88,14 +88,11 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     } catch {
       if (signal?.aborted) return
       setApiHealth({ ok: false })
-      const at = Date.now()
-      applyState(analyze(current.current, demoImageInput, at, undefined, provider.analysis))
-      setNow(at)
-      if (trigger === 'manual') notify('AI API offline — used local fallback analysis.')
+      if (trigger === 'manual') notify('AI analysis failed. No new result was generated.')
     } finally {
       if (!signal?.aborted) setAnalyzingCaptureCount(count => Math.max(0, count - 1))
     }
-  }, [applyState, notify, provider.analysis, setApiHealth])
+  }, [applyState, notify, setApiHealth])
 
   const commit = useCallback((next: FarmState, trigger: 'manual' | 'auto' = 'auto') => {
     if (next === current.current) return

@@ -56,6 +56,7 @@ const backend = spawn(venvPython, backendArgs, {
 
 const frontend = spawn(process.execPath, [viteBin, '--host', '127.0.0.1'], {
   cwd: rootDir,
+  env: { ...process.env, HARVESTGUARD_BACKEND_HOST: backendHost },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 
