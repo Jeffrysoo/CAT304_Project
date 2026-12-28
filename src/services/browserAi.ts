@@ -280,14 +280,16 @@ export async function predictDiseaseInBrowser(
     }
   }
 
+  const uncertainScore = Number((confidence * 100).toFixed(2))
   return {
     id: makeId('disease', now),
     kind: 'disease',
-    label: best ? `Uncertain (${best.crop} · ${best.condition})` : 'Uncertain',
-    score,
+    label: best ? `Uncertain · ${best.crop} · ${best.healthy ? 'Healthy' : best.condition}` : 'Uncertain',
+    score: uncertainScore,
+    uncertain: true,
     at: now,
     source: `AI model · ${filename}`,
-    attention: true,
+    attention: false,
     explanation:
       `Top confidence (${(confidence * 100).toFixed(1)}%) is below threshold (${Math.round(DEFAULT_CONF_THRESHOLD * 100)}%). ` +
       'Try a clearer, well-lit photo of a single leaf, or lower the threshold to inspect.',

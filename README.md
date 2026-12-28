@@ -6,7 +6,13 @@ HarvestGuard is a responsive smart farm monitoring and automation web applicatio
 
 HarvestGuard uses **MobileNetV2** for plant disease detection (`38` PlantVillage classes across `14` crops) and **DINOv2** for plant freshness classification (`Fresh`, `Wilting`). When FastAPI is unconfigured or unreachable, supported browsers can run the models locally with ONNX Runtime.
 
-The browser freshness model uses Meta's DINOv2 Small encoder ([license](public/models/DINOv2-LICENSE.txt)) and a two-class classifier. Its first download is approximately 86.5 MB.
+The backend contains two trained **MobileNetV2** AI models, **Plant Disease Detection** (`38` PlantVillage classes across `14` crops) and **Plant Freshness Classification** (`Fresh`, `Not so fresh`, `Wilting`). Image uploads require the V8.3 backend.
+
+## Live Mode and Demo Mode uploads
+
+On Plant Health, both **Analyze Image** and **Analyze as Live Data** use the same routing in both modes. V8.3 runs once on the configured HarvestGuard server. At 80% confidence or above, the normal crop and freshness workflow runs. Below 80%, a local browser classifier compares the photo with two ornamental groups. A logistic margin at or below −2 selects Pothos and at or above +2 selects Philodendron. Disease Monitoring shows the two-plant result and its plant-match percentage. The percentage is the winning logistic regression output among two possible groups. It is uncalibrated and does not measure plant health. The **Healthy (simulated)** label is a fixed presentation condition. A weak comparison shows the original suggestion as uncertain without its score. These previews are excluded from history, trends, alerts and live saves.
+
+The thresholds are experimental. Other plants can match and V8.3 can confidently choose an incorrect crop. If the backend fails, the app asks you to check it. Only accepted crop results can be saved as live data, using **Analyze as Live Data**. Both upload buttons keep ornamental and uncertain results out of saved records. Camera workflows bypass this classifier.
 
 ## Prerequisites
 
@@ -116,7 +122,7 @@ When Supabase is configured, settings (`settings`), live and historical sensor r
 | Soil, climate, light, reservoir sensors | Real ESP32 telemetry via FastAPI + Supabase logging at Reading Interval, plus Demo Mode simulator (5 sensors) | Additional soil nutrients (NPK/pH) and multi-zone probes |
 | Camera | Real ESP32-CAM live capture & heartbeat via FastAPI + Supabase Storage, plus Demo Mode bundled snapshots | Live video streaming and multi-angle cameras |
 | Disease detection | Trained MobileNetV2 (`38` PlantVillage classes) served by FastAPI (`/predict`), with Demo Mode offline fallback | Cloud/edge deployment and crop-specific fine-tuned models |
-| Freshness monitoring | DINOv2 (`Fresh`, `Wilting`) served by FastAPI (`/freshness/predict`) with a matching browser fallback (`public/models/freshness.onnx`) | Multi-crop freshness grading and ripeness stages |
+| Freshness monitoring | DINOv2 (`Fresh`, `Wilting`) served by FastAPI (`/freshness/predict`) with a matching browser fallback (`public/models/freshness.onnx`), runs on captures and accepted V8.3 crop uploads | Multi-crop freshness grading and ripeness stages |
 | Weather | Live Open-Meteo hourly & 7-day forecasts with location search, 7-day rain-hold config synced to ESP32, offline fallback & simulator | Hyper-local on-farm weather station integration |
 | Irrigation | Real ESP32 actuator commands, Emergency Stop, remote command queue via Supabase, weather-aware edge config, plus Demo Mode simulation | Calibrated flow-meter feedback sensor |
 | Persistence & multi-instance sync | Supabase PostgreSQL, Storage, and Realtime multi-instance sync, with `localStorage` fallback | Multi-user authentication, role-based access, and external push/email/SMS alerts |

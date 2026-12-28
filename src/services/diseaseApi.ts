@@ -113,24 +113,32 @@ export async function predictDiseaseWithApi(
   if (!HAS_BACKEND_API && isBrowserAiSupported()) {
     return predictDiseaseInBrowser(file, filename, now, signal)
   }
-  const form = new FormData()
-  form.append('file', file, filename)
-
-  let res: Response
   try {
-    res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form, signal })
+    const data = await requestDisease(file, filename, signal)
+    return formatDiseaseResult(data, filename, now)
   } catch (err) {
     if (!signal?.aborted && isBrowserAiSupported()) {
       return predictDiseaseInBrowser(file, filename, now, signal)
     }
     throw err
   }
+}
+
+// Demo routing uses the API confidence before the UI rounds it to whole percentages.
+export async function requestDisease(file: Blob, filename: string, signal?: AbortSignal): Promise<ApiPredictResponse> {
+  const form = new FormData()
+  form.append('file', file, filename)
+
+  const res = await fetch(`${DISEASE_API_URL}/predict`, { method: 'POST', body: form, signal })
   if (!res.ok) {
     const detail = await res.json().catch(() => ({} as { detail?: string }))
     throw new Error(detail.detail ?? `AI API error (${res.status})`)
   }
 
-  const data = (await res.json()) as ApiPredictResponse
+  return (await res.json()) as ApiPredictResponse
+}
+
+export function formatDiseaseResult(data: ApiPredictResponse, filename: string, now: number): AnalysisResult {
   const latencyText = typeof data.inference_ms === 'number' ? ` (${data.inference_ms} ms)` : ''
 
   if (data.status === 'ok' && data.prediction) {
@@ -151,15 +159,19 @@ export async function predictDiseaseWithApi(
   }
 
   const candidate = data.top_candidate
-  const candidateScore = candidate ? Math.round(candidate.confidence * 100) : null
+  const candidateScore = candidate ? Number((candidate.confidence * 100).toFixed(2)) : null
+  const candidateLabel = candidate
+    ? `${candidate.crop} · ${candidate.healthy ? 'Healthy' : candidate.condition}`
+    : null
   return {
     id: makeId('disease', now),
     kind: 'disease',
-    label: candidate ? `Uncertain (${candidate.crop} · ${candidate.condition})` : 'Uncertain',
+    label: candidateLabel ? `Uncertain · ${candidateLabel}` : 'Uncertain',
     score: candidateScore,
+    uncertain: true,
     at: now,
     source: `AI model · ${filename}`,
-    attention: true,
+    attention: false,
     explanation: data.message ?? 'Low confidence prediction. Try a clearer, well-lit photo of a single leaf.',
   }
 }

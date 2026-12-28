@@ -1,3 +1,4 @@
+import './twoPlantDemo.test'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DAY, MINUTE } from '../src/data/farm'

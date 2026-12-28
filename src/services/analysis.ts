@@ -32,9 +32,22 @@ export function applyAnalysisResults(
   return results.reduce((next, result) => {
     const isLive = result.live ?? live
     const key = `analysis-${result.kind}`
+    const simulated = result.simulated === true
+    const recordValue = simulated
+      ? (result.plantConfidence !== undefined ? `${result.plantConfidence.toFixed(1)}% plant match` : result.label)
+      : (result.score ?? result.label)
     const updated = record({ ...next, analyses: [{ ...result, live: isLive }, ...next.analyses].slice(0, 150) }, {
-      at: now, type: result.kind, value: result.score ?? result.label, status: result.label, source: historySource, description: result.explanation, live: isLive,
+      at: now,
+      type: result.kind,
+      value: recordValue,
+      status: result.label,
+      source: simulated ? 'Demo analysis' : historySource,
+      description: result.explanation,
+      live: isLive,
+      ...(simulated ? { simulated: true } : {}),
+      ...(result.uncertain ? { uncertain: true } : {}),
     })
+    if (simulated || result.uncertain) return updated
     if (!result.attention) return result.score === null ? updated : resolveCondition(updated, key)
     return addAlert(updated, {
       key,

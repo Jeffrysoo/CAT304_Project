@@ -348,14 +348,14 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     const newAnalyses = state.analyses.filter(item => {
       if (syncedAnalysisIds.current.has(item.id)) return false
       syncedAnalysisIds.current.add(item.id)
-      return item.live === true
+      return item.live === true && !item.simulated && !item.uncertain
     })
     if (newAnalyses.length > 0) void saveAnalysesToSupabase(newAnalyses)
 
     const newRecords = state.records.filter(item => {
       if (syncedRecordIds.current.has(item.id)) return false
       syncedRecordIds.current.add(item.id)
-      return item.live === true
+      return item.live === true && !item.simulated && !item.uncertain
     })
     if (newRecords.length > 0) void saveActivityRecordsToSupabase(newRecords)
 
