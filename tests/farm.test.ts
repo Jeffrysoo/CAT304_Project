@@ -8,6 +8,7 @@ import { applyLiveHardware, buildHardwareConfig, hasOnlineLiveDevice, isFreshLiv
 import { detectNewCapture, getSnapshotImageAsset, predictImageWithApi, predictSnapshotWithApi } from '../src/services/diseaseApi'
 import { changeSettings, createFarm, demoImageInput, restartFarm, runScenario, selectVisibleFarmState, setAlertStatus, setEmergency, setWeather, simulateSensor, tickFarm, updateDevice } from '../src/services/farm'
 import { makeCsv } from '../src/services/history'
+import { freshnessPixels } from '../src/services/freshnessPixels'
 import { actuatorState } from '../src/services/safety'
 import { demoActuators } from '../src/services/provider'
 import { mergeAlert } from '../src/services/notifications'
@@ -232,6 +233,25 @@ test('predictSnapshotWithApi sends captured snapshot image to freshness and dise
   }
 })
 
+test('freshness preprocessing matches Pillow center crops, scaling and 8-bit rounding', () => {
+  // ImageOps.fit(rgb, (3, 3), method=Image.Resampling.BILINEAR) on the same RGB pattern.
+  const cases = [
+    [5, 4, [110,157,173,114,110,127,115,162,101,106,153,149,158,120,82,91,138,134,138,77,124,142,129,125,174,113,129]],
+    [4, 7, [93,140,156,103,150,146,113,88,135,135,152,79,125,151,112,114,148,145,136,75,122,147,117,164,156,158,133]],
+    [2, 3, [22,69,116,93,140,144,163,210,171,39,86,133,110,157,76,180,227,18,56,103,150,127,174,93,197,244,35]],
+  ] as const
+  for (const [width, height, expected] of cases) {
+    const data = new Uint8ClampedArray(width * height * 4)
+    for (let i = 0; i < width * height; i++) {
+      for (let c = 0; c < 3; c++) data[i * 4 + c] = ((i * 3 + c) * 47 + 13) % 256
+      data[i * 4 + 3] = 255
+    }
+    const rgb = freshnessPixels(width, height, 3, (top, count) =>
+      data.subarray(top * width * 4, (top + count) * width * 4))
+    assert.deepEqual([...rgb], expected)
+  }
+})
+
 test('predictImageWithApi runs freshness and disease models for uploaded images and handles partial failure', async () => {
   const originalFetch = globalThis.fetch
   const blob = new Blob(['img-bytes'], { type: 'image/jpeg' })
@@ -255,6 +275,7 @@ test('predictImageWithApi runs freshness and disease models for uploaded images 
     const both = await predictImageWithApi(blob, 'leaf.jpg', start)
     assert.equal(both.length, 2)
     assert.equal(both.find(item => item.kind === 'freshness')?.label, 'Fresh')
+    assert.match(both.find(item => item.kind === 'freshness')!.explanation, /Backend \(Keras\)/)
     assert.equal(both.find(item => item.kind === 'disease')?.label, 'Tomato · Healthy')
 
     globalThis.fetch = (async (input: RequestInfo | URL) => {

@@ -73,7 +73,8 @@ Both `.env.local` and `backend/.env.local` are gitignored so secret keys stay ou
 
 ### Frontend (`.env.local`, see [`.env.example`](.env.example))
 
-- `VITE_DISEASE_API_URL` *(optional)* — FastAPI backend URL (defaults to `http://127.0.0.1:8000`).
+- `VITE_DISEASE_API_URL` *(optional)* — Full FastAPI backend URL. Local development uses Vite's API proxy. Production uses browser inference when no API is configured.
+- `VITE_FRESHNESS_API_URL` *(optional)* — Production URL for a separate Keras freshness service. Takes priority over the full API for freshness predictions only.
 - `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` *(optional)* — Enables Supabase cloud persistence, image storage, and real-time sync across multiple web instances.
 
 ### Backend (`backend/.env.local`, see [`backend/.env.example`](backend/.env.example))
@@ -81,6 +82,17 @@ Both `.env.local` and `backend/.env.local` are gitignored so secret keys stay ou
 - `SUPABASE_URL` and `SUPABASE_SECRET_KEY` *(optional)* — Enables server-side logging of live ESP32 sensor readings to Supabase (`sensor_readings` and `sensor_latest`) at the configured Reading Interval.
 - `SENSOR_HISTORY_INTERVAL_SEC` *(optional, default `60`)* — Fallback server-side sensor logging interval in seconds (overridden by the farm's synced Reading Interval).
 - Additional optional overrides: `ESP32_CAM_URL`, `HEARTBEAT_TIMEOUT_SEC` (default `30`), `CONF_THRESHOLD` (default `0.70`), and `MAX_UPLOAD_MB` (default `15`).
+
+### Using backend freshness predictions on Vercel
+
+The static build includes the ONNX model. It uses the same 160 × 160 center crop and bilinear filtering as the Python backend. Decoder and model runtime differences can still affect confidence. The Plant Health result identifies which engine ran.
+
+To use the Python model directly for a hosted site, deploy the standalone service on a Python host with HTTPS. It serves only freshness predictions and health checks. Keep the ESP32 control API private.
+
+1. From `backend/`, install `requirements.txt` and include `model/wilting_dinov2.keras`. Set `FRESHNESS_WEB_ORIGIN` to the exact frontend origin, for example `https://your-site.vercel.app`.
+2. Run `python -m uvicorn freshness_api:app --host 0.0.0.0 --port 8000` using the port assigned by the host. Check that `/freshness/health` reports `ok`. Configure upload limits and rate limits at the host. CORS alone does not restrict direct API access.
+3. Set `VITE_FRESHNESS_API_URL` in the Vercel production environment to the HTTPS service base URL without `/freshness/predict`. Redeploy the frontend. Photos go to this service for freshness inference. A network failure can trigger browser inference on supported devices.
+4. Upload a photo and check for **Backend (Keras)** or **Browser (ONNX)** in the result.
 
 ## Features & Pages
 

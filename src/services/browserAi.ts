@@ -1,6 +1,7 @@
 import type { InferenceSession } from 'onnxruntime-web'
 import type { AnalysisResult } from '../types/farm'
 import { makeId } from '../utils/format'
+import { freshnessPixels } from './freshnessPixels'
 
 const ORT_WASM_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
 const DEFAULT_CONF_THRESHOLD = 0.70
@@ -144,31 +145,30 @@ async function imageToRgbFloatTensor(
   const bitmap = await createImageBitmap(file)
   try {
     const canvas = document.createElement('canvas')
-    canvas.width = targetSize
-    canvas.height = targetSize
-    const ctx = canvas.getContext('2d')
+    canvas.width = mode === 'center_crop' ? bitmap.width : targetSize
+    canvas.height = mode === 'center_crop' ? 128 : targetSize
+    const ctx = canvas.getContext('2d', { willReadFrequently: mode === 'center_crop' })
     if (!ctx) throw new Error('Canvas 2D context is unavailable.')
+
+    if (mode === 'center_crop') {
+      ctx.globalCompositeOperation = 'copy'
+      return freshnessPixels(bitmap.width, bitmap.height, targetSize, (top, count) => {
+        ctx.drawImage(bitmap, 0, -top)
+        return ctx.getImageData(0, 0, bitmap.width, count).data
+      })
+    }
 
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'medium'
 
-    if (mode === 'pad') {
-      ctx.fillStyle = '#000000'
-      ctx.fillRect(0, 0, targetSize, targetSize)
-      const scale = Math.min(targetSize / bitmap.width, targetSize / bitmap.height)
-      const drawW = bitmap.width * scale
-      const drawH = bitmap.height * scale
-      const dx = (targetSize - drawW) / 2
-      const dy = (targetSize - drawH) / 2
-      ctx.drawImage(bitmap, dx, dy, drawW, drawH)
-    } else {
-      const scale = Math.max(targetSize / bitmap.width, targetSize / bitmap.height)
-      const cropW = targetSize / scale
-      const cropH = targetSize / scale
-      const sx = (bitmap.width - cropW) / 2
-      const sy = (bitmap.height - cropH) / 2
-      ctx.drawImage(bitmap, sx, sy, cropW, cropH, 0, 0, targetSize, targetSize)
-    }
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, targetSize, targetSize)
+    const scale = Math.min(targetSize / bitmap.width, targetSize / bitmap.height)
+    const drawW = bitmap.width * scale
+    const drawH = bitmap.height * scale
+    const dx = (targetSize - drawW) / 2
+    const dy = (targetSize - drawH) / 2
+    ctx.drawImage(bitmap, dx, dy, drawW, drawH)
 
     const { data } = ctx.getImageData(0, 0, targetSize, targetSize)
     const pixels = targetSize * targetSize
@@ -329,6 +329,6 @@ export async function predictFreshnessInBrowser(
     at: now,
     source: `AI model · ${filename}`,
     attention,
-    explanation: `Model confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
+    explanation: `Browser (ONNX) confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
   }
 }

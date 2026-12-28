@@ -10,20 +10,25 @@ export const DISEASE_API_URL = import.meta.env?.DEV
   ? '/api'
   : (import.meta.env?.VITE_DISEASE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000'
 
+// A production site can use Keras without exposing the farm control API.
+const freshnessApi = import.meta.env?.PROD && import.meta.env.VITE_FRESHNESS_API_URL?.trim()
+  || (HAS_BACKEND_API ? DISEASE_API_URL : '')
+
 export async function predictFreshnessWithApi(
   file: Blob,
   filename: string,
   now: number,
   signal?: AbortSignal,
 ): Promise<AnalysisResult> {
-  if (!HAS_BACKEND_API && isBrowserAiSupported()) {
+  if (!freshnessApi) {
+    if (!isBrowserAiSupported()) throw new Error('Freshness prediction is unavailable on this device.')
     return predictFreshnessInBrowser(file, filename, now, signal)
   }
   const form = new FormData()
   form.append('file', file, filename)
   let response: Response
   try {
-    response = await fetch(`${DISEASE_API_URL.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form, signal })
+    response = await fetch(`${freshnessApi.replace(/\/+$/, '')}/freshness/predict`, { method: 'POST', body: form, signal })
   } catch (err) {
     if (!signal?.aborted && isBrowserAiSupported()) {
       return predictFreshnessInBrowser(file, filename, now, signal)
@@ -48,7 +53,7 @@ export async function predictFreshnessWithApi(
     at: now,
     source: `AI model · ${filename}`,
     attention,
-    explanation: `Model confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
+    explanation: `Backend (Keras) confidence is ${score}%. ${attention ? 'Check the plant in person for signs of wilting.' : 'Continue routine visual checks.'}`,
   }
 }
 

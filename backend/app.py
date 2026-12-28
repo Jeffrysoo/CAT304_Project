@@ -184,6 +184,25 @@ def pretty_label(raw: str) -> dict:
     }
 
 
+def load_freshness_model():
+    import keras
+
+    freshness_model = keras.saving.load_model(FRESHNESS_MODEL_PATH, compile=False)
+    if freshness_model.name == "harvestguard_wilt_binary_compat":
+        # Use the trained softmax before the legacy adapter inserts an unused middle score.
+        freshness_model = keras.Model(
+            freshness_model.input, freshness_model.get_layer("wilt_probabilities").output,
+            name="DINOv2",
+        )
+    if (
+        freshness_model.input_shape[1:] != (*FRESHNESS_INPUT_SIZE, 3)
+        or freshness_model.output_shape[1:] != (len(FRESHNESS_LABELS),)
+    ):
+        raise ValueError("Expected a 160 × 160 RGB freshness model with two outputs.")
+    freshness_model(np.zeros((1, *FRESHNESS_INPUT_SIZE, 3), dtype=np.float32), training=False)
+    return freshness_model
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     import keras
@@ -223,20 +242,7 @@ async def lifespan(app: FastAPI):
     model.predict(np.zeros((1, *input_size, 3), dtype="float32"), verbose=0)
     if FRESHNESS_MODEL_PATH.is_file():
         try:
-            freshness_model = keras.saving.load_model(FRESHNESS_MODEL_PATH, compile=False)
-            if freshness_model.name == "harvestguard_wilt_binary_compat":
-                # Use the trained softmax before the legacy adapter inserts an unused middle score.
-                freshness_model = keras.Model(
-                    freshness_model.input, freshness_model.get_layer("wilt_probabilities").output,
-                    name="DINOv2",
-                )
-            if (
-                freshness_model.input_shape[1:] != (*FRESHNESS_INPUT_SIZE, 3)
-                or freshness_model.output_shape[1:] != (len(FRESHNESS_LABELS),)
-            ):
-                raise ValueError("Expected a 160 × 160 RGB freshness model with two outputs.")
-            freshness_model(np.zeros((1, *FRESHNESS_INPUT_SIZE, 3), dtype=np.float32), training=False)
-            state["freshness_model"] = freshness_model
+            state["freshness_model"] = load_freshness_model()
         except Exception:
             logger.exception("Could not load the freshness model at %s", FRESHNESS_MODEL_PATH)
 

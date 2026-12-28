@@ -5,10 +5,10 @@ import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, RangeSelect, StatusBadge } from '../components/kit'
 import type { TimeRange } from '../data/farm'
 import { useFarm } from '../hooks/useFarm'
-import { analyze, applyAnalysisResults } from '../services/analysis'
+import { applyAnalysisResults } from '../services/analysis'
 import { cameraOnline, cameraStreamUrl } from '../services/camera'
 import { checkDiseaseApiHealth, HAS_BACKEND_API, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
-import { changeSettings, demoImageInput } from '../services/farm'
+import { changeSettings } from '../services/farm'
 import type { AnalysisInput, AnalysisResult } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
 
@@ -73,7 +73,7 @@ function extractPastedImage(clipboardData: DataTransfer | null): File | null {
 }
 
 function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBusy: (next: boolean) => void; onPreviewResults: (results: AnalysisResult[] | null) => void }) {
-  const { state, change, notify, provider, apiHealth, setApiHealth } = useFarm()
+  const { state, change, notify, apiHealth, setApiHealth } = useFarm()
   const [upload, setUpload] = useState<UploadItem | null>(null)
   const [pendingPaste, setPendingPaste] = useState<UploadItem | null>(null)
   const [error, setError] = useState('')
@@ -193,7 +193,8 @@ function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBu
       if (asLive) {
         setError('Could not reach the AI backend to save live data.')
       } else {
-        change((farm, at) => analyze(farm, upload.input, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+        onPreviewResults(null)
+        setError('AI analysis failed. No new result was generated.')
       }
     } finally {
       setBusy(false)
@@ -229,7 +230,7 @@ function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBu
 }
 
 export function PlantHealth() {
-  const { state, now, provider, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
+  const { state, now, notify, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [stream, setStream] = useState<'off' | 'playing' | 'failed'>('off')
   const [busy, setBusy] = useState(false)
@@ -290,7 +291,7 @@ export function PlantHealth() {
       change((farm, at) => applyAnalysisResults(farm, results, at, 'AI model', Boolean(snapshot.live)), 'AI plant health analysis complete.')
     } catch {
       setApiHealth({ ok: false })
-      change((farm, at) => analyze(farm, demoImageInput, at, undefined, provider.analysis), 'AI API offline — used local fallback analysis.')
+      notify('AI analysis failed. No new result was generated.')
     } finally {
       setAnalyzingSelected(false)
     }
