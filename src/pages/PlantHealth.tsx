@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine, Video } from 'lucide-react'
+import { Camera, CameraOff, Database, ImagePlus, Leaf, ScanLine, Trash2, Video } from 'lucide-react'
 import { CameraPreview, CAMERA_IMAGE, HERO_IMAGE } from '../components/CameraPreview'
 import { TrendChart } from '../components/charts'
 import { Button, ConfirmationDialog, EmptyState, LoadingSkeleton, PageHeading, Pagination, Panel, RangeSelect, StatusBadge } from '../components/kit'
@@ -9,7 +9,8 @@ import { applyAnalysisResults } from '../services/analysis'
 import { cameraOnline, cameraStreamUrl } from '../services/camera'
 import { checkDiseaseApiHealth, HAS_BACKEND_API, predictImageWithApi, predictSnapshotWithApi } from '../services/diseaseApi'
 import { changeSettings } from '../services/farm'
-import type { AnalysisInput, AnalysisResult } from '../types/farm'
+import { isCloudSnapshot, isSupabaseConfigured } from '../services/supabase'
+import type { AnalysisInput, AnalysisResult, Snapshot } from '../types/farm'
 import { dateText, numberText, rangeStart } from '../utils/format'
 
 function scoreLabel(result: AnalysisResult) {
@@ -230,8 +231,10 @@ function ImageUpload({ busy, setBusy, onPreviewResults }: { busy: boolean; setBu
 }
 
 export function PlantHealth() {
-  const { state, now, notify, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze } = useFarm()
+  const { state, now, notify, change, apiHealth, setApiHealth, analyzingCapture, captureAndAnalyze, deleteSnapshot } = useFarm()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Snapshot | null>(null)
+  const [deletingSnapshot, setDeletingSnapshot] = useState(false)
   const [stream, setStream] = useState<'off' | 'playing' | 'failed'>('off')
   const [busy, setBusy] = useState(false)
   const [analyzingSelected, setAnalyzingSelected] = useState(false)
@@ -307,7 +310,7 @@ export function PlantHealth() {
         ) : <CameraPreview snapshot={snapshot} online={online} />}
         <div className="camera-controls">
           {stream === 'failed' && <p className="notice notice--warning" role="alert"><CameraOff size={17} />The live stream is unavailable. Check the camera connection and try again.</p>}
-          {!online && stream === 'off' && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
+          {!online && stream === 'off' && snapshot && <p className="notice notice--warning"><CameraOff size={17} />The last saved image is available while the camera is disconnected.</p>}
           <div className="button-row">
             <Button icon={Camera} variant="primary" disabled={!online || analyzingCapture} onClick={() => { setStream('off'); setSelectedId(null); setPreviewResults(null); void captureAndAnalyze() }}>Capture &amp; Analyze</Button>
             {HAS_BACKEND_API && <Button icon={Video} onClick={() => setStream(stream === 'playing' ? 'off' : 'playing')}>{stream === 'playing' ? 'Stop Live Stream' : 'Start Live Stream'}</Button>}
@@ -317,10 +320,26 @@ export function PlantHealth() {
           {state.snapshots.length === 0 ? <p className="muted">No snapshots available.</p> : <div className="gallery">{state.snapshots.map(item => <button key={item.id} type="button" aria-label={'View snapshot ' + dateText(item.at)} aria-pressed={stream !== 'playing' && snapshot?.id === item.id} onClick={() => { setStream('off'); setSelectedId(item.id) }}><img src={item.imageUrl ?? (item.image ? HERO_IMAGE : CAMERA_IMAGE)} alt="" loading="lazy" /><small>{dateText(item.at, { hour: 'numeric', minute: '2-digit' })}</small></button>)}</div>}
           <div className="button-row panel-footer">
             <Button icon={ScanLine} variant="primary" disabled={busy || analyzingSelected || analyzingCapture || !snapshot} onClick={() => { void analyzeSelectedSnapshot() }}>Analyze Selected Image</Button>
+            {snapshot && stream !== 'playing' && <Button icon={Trash2} disabled={deletingSnapshot || analyzingSelected || analyzingCapture} onClick={() => setPendingDelete(snapshot)}>{deletingSnapshot ? 'Deleting Image…' : 'Delete Image'}</Button>}
           </div>
         </div>
       </div>
     </Panel>
+    {pendingDelete && <ConfirmationDialog
+      title="Delete captured image?"
+      description={`Permanently delete the image captured on ${dateText(pendingDelete.at)} from ${isCloudSnapshot(pendingDelete) || (pendingDelete.live && isSupabaseConfigured()) ? 'the shared gallery on all devices' : 'this browser’s gallery'}?`}
+      confirmLabel="Delete Image"
+      danger
+      onCancel={() => setPendingDelete(null)}
+      onConfirm={() => {
+        const id = pendingDelete.id
+        setPendingDelete(null)
+        setDeletingSnapshot(true)
+        void deleteSnapshot(id).then(deleted => {
+          if (deleted) setSelectedId(selected => selected === id ? null : selected)
+        }).finally(() => setDeletingSnapshot(false))
+      }}
+    />}
     <Panel title="Image Upload" subtitle="Upload or paste a plant photo to check leaf freshness and disease" className="section-block">
       <ImageUpload busy={busy} setBusy={setBusy} onPreviewResults={handlePreviewResults} />
     </Panel>

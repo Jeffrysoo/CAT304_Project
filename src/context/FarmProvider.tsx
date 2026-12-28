@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SENSORS } from '../data/farm'
 import { applyAnalysisResults } from '../services/analysis'
-import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot } from '../services/camera'
+import { addLiveSnapshot, cameraOnline, captureLiveCameraSnapshot, deleteSharedSnapshot, isSnapshotDeleted, removeSnapshot } from '../services/camera'
 import { checkDiseaseApiHealth, detectNewCapture, HAS_BACKEND_API, predictSnapshotWithApi, type DiseaseApiHealth } from '../services/diseaseApi'
 import { createFarm, restartFarm, selectVisibleFarmState } from '../services/farm'
 import {
@@ -16,7 +16,7 @@ import {
   syncHardwareConfig,
 } from '../services/hardwareApi'
 import { demoProvider, type FarmProvider as Provider } from '../services/provider'
-import { isSupabaseConfigured, loadSupabaseHydration, markRemoteCommandDispatched, saveActivityRecordsToSupabase, saveAnalysesToSupabase, saveAlertsToSupabase, saveDeviceStatusToSupabase, saveFarmSettingsToSupabase, subscribeToSupabaseRealtime, uploadSnapshotToSupabase } from '../services/supabase'
+import { findDeletedCloudSnapshots, isCloudSnapshot, isSupabaseConfigured, loadSupabaseHydration, markRemoteCommandDispatched, saveActivityRecordsToSupabase, saveAnalysesToSupabase, saveAlertsToSupabase, saveDeviceStatusToSupabase, saveFarmSettingsToSupabase, subscribeToSupabaseRealtime, uploadSnapshotToSupabase } from '../services/supabase'
 import { mergeAlert } from '../services/notifications'
 import { sameForecastLocation } from '../services/weather'
 import { fetchLiveForecast } from '../services/weatherApi'
@@ -44,6 +44,7 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   const apiHealthRef = useRef<DiseaseApiHealth>({ ok: false })
   const [analyzingCaptureCount, setAnalyzingCaptureCount] = useState(0)
   const analyzedSnapshotIds = useRef(new Set(state.snapshots.map(snapshot => snapshot.id)))
+  const snapshotUploads = useRef(new Map<string, Promise<void>>())
   const syncedAnalysisIds = useRef(new Set(state.analyses.map(item => item.id)))
   const syncedRecordIds = useRef(new Set(state.records.map(item => item.id)))
   const syncedAlertState = useRef(new Map(state.alerts.map(item => [item.id, `${item.read}|${item.acknowledged}|${Boolean(item.resolved)}`])))
@@ -109,6 +110,14 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     })
     let unsubscribeRealtime = () => {}
     if (isSupabaseConfigured()) {
+      const refreshSharedDeletions = async () => {
+        const cachedIds = current.current.snapshots.filter(isCloudSnapshot).map(item => item.id)
+        const deletedIds = await findDeletedCloudSnapshots(cachedIds, controller.signal)
+        if (!controller.signal.aborted) {
+          applyState(deletedIds.reduce((farm, id) => removeSnapshot(farm, id, true), current.current))
+        }
+      }
+      void refreshSharedDeletions()
       void loadSupabaseHydration().then(hydrated => {
         if (controller.signal.aborted) return
         hydratedRef.current = true
@@ -121,7 +130,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           return [...map.values()].slice(0, max)
         }
         const analyses = mergeById(hydrated.analyses, prev.analyses, 150).sort((a, b) => b.at - a.at)
-        const snapshots = mergeById(hydrated.snapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
+        const remoteSnapshots = hydrated.snapshots.filter(item => !isSnapshotDeleted(prev, item.id))
+        const snapshots = mergeById(remoteSnapshots, prev.snapshots, 24).sort((a, b) => b.at - a.at)
         const alertMap = new Map(prev.alerts.map(item => [item.id, item]))
         for (const item of hydrated.alerts) alertMap.set(item.id, mergeAlert(alertMap.get(item.id), item))
         const alerts = [...alertMap.values()].sort((a, b) => b.at - a.at).slice(0, 1000)
@@ -183,10 +193,13 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
           applyState({ ...prev, analyses: upsertById(prev.analyses, item, 150) })
         },
         onSnapshot: item => {
-          analyzedSnapshotIds.current.add(item.id)
           const prev = current.current
+          if (isSnapshotDeleted(prev, item.id)) return
+          analyzedSnapshotIds.current.add(item.id)
           applyState({ ...prev, snapshots: upsertById(prev.snapshots, item, 24) })
         },
+        onSnapshotDeleted: id => applyState(removeSnapshot(current.current, id, true)),
+        onSubscribed: () => { void refreshSharedDeletions() },
         onAlert: item => {
           const prev = current.current
           const existing = prev.alerts.find(a => a.id === item.id)
@@ -371,6 +384,25 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
     setNow(at)
     notify(result.message, result.ok)
   }
+  const deleteSnapshot = async (id: string): Promise<boolean> => {
+    const snapshot = current.current.snapshots.find(item => item.id === id)
+    if (!snapshot) return true
+    const shared = isCloudSnapshot(snapshot) || Boolean(snapshot.live && isSupabaseConfigured())
+    try {
+      if (shared) {
+        await snapshotUploads.current.get(id)
+        await deleteSharedSnapshot(snapshot)
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.name === 'Error' ? error.message : 'Could not reach the local backend. Try again.'
+      notify(message, false)
+      return false
+    }
+    applyState(removeSnapshot(current.current, id, shared))
+    if (snapshot.imageUrl?.startsWith('blob:')) URL.revokeObjectURL(snapshot.imageUrl)
+    notify(shared ? 'Image deleted from the shared gallery.' : 'Image deleted from this gallery.')
+    return true
+  }
   const captureAndAnalyze = useCallback(async () => {
     if (!cameraOnline(current.current)) {
       notify('The camera is currently unavailable.', false)
@@ -401,7 +433,8 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
       setNow(captured.at)
       notify('ESP32-CAM image captured.')
       if (isSupabaseConfigured() && addedSnapshot) {
-        void uploadSnapshotToSupabase(captured.blob, addedSnapshot).then(publicUrl => {
+        const uploads = snapshotUploads.current
+        const upload = uploadSnapshotToSupabase(captured.blob, addedSnapshot).then(publicUrl => {
           if (!publicUrl || signal?.aborted) return
           const prev = current.current
           applyState({
@@ -409,7 +442,10 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
             snapshots: prev.snapshots.map(item => (item.id === addedSnapshot.id ? { ...item, imageUrl: publicUrl } : item)),
           })
           if (captured.imageUrl.startsWith('blob:')) URL.revokeObjectURL(captured.imageUrl)
+        }).finally(() => {
+          uploads.delete(addedSnapshot.id)
         })
+        uploads.set(addedSnapshot.id, upload)
       }
     } catch {
       if (signal?.aborted) return
@@ -451,6 +487,6 @@ export function FarmProvider({ children, provider = demoProvider }: { children: 
   }, [state, cloudSensors.samples, cloudSensors.latest])
   return <FarmContext.Provider value={{
     state: visibleState, cloudSensors, now, provider, feedback, apiHealth, setApiHealth,
-    analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, change, run, notify, dismiss, persistenceError,
+    analyzingCapture: analyzingCaptureCount > 0, captureAndAnalyze, deleteSnapshot, change, run, notify, dismiss, persistenceError,
   }}>{children}</FarmContext.Provider>
 }
